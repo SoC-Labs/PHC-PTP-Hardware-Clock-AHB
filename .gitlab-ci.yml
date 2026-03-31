@@ -1,9 +1,10 @@
 # PHC (PTP Hardware Clock) GitLab CI Pipeline
-# Runs HAL lint, RTL Architect synthesis exploration, and Design Compiler synthesis
+# Runs HAL lint, cocotb regression, UVM regression, and ASIC synthesis
 
 stages:
   - setup
   - lint
+  - regression
   - synthesis
   - cleanup
 
@@ -89,7 +90,10 @@ preflight:
       echo ""
       echo "── Tool Binaries (with PATH set) ───────"
       export PATH="$VCS_HOME/bin:$VERDI_HOME/bin:$XCELIUM_HOME/tools/bin:$RTLA_HOME/bin:$PATH"
+      check_bin "vcs"             "vcs"
       check_bin "hal"             "hal"
+      check_bin "python3"         "python3"
+      check_bin "cocotb-config"   "cocotb-config"
 
       echo ""
       echo "========================================"
@@ -123,6 +127,68 @@ hal-lint:
     paths:
       - "*_hal.log"
       - "*_hal.xml"
+    expire_in: 30 days
+
+# ── Verification ─────────────────────────────────────────────────────────
+
+cocotb-regression:
+  stage: regression
+  needs: [clone, preflight]
+  tags:
+    - vcs
+  before_script:
+    - export PATH="$VCS_HOME/bin:$VERDI_HOME/bin:$PATH"
+    - export CMSDK_DIR="$CMSDK_DIR"
+    - export PHC_HOME="$WORK_DIR"
+  script:
+    - echo "Python version:" && python3 --version
+    - echo "cocotb version:" && python3 -m cocotb --version || cocotb-config --version
+    - echo "VCS version:" && vcs -ID 2>&1 | head -1
+    - make -C "$WORK_DIR/cocotb" regression
+  after_script:
+    - mkdir -p cocotb
+    - for env in phc_clock_core phc_apb_regs phc phc_ahb; do
+        mkdir -p "cocotb/$env";
+        cp "$WORK_DIR/cocotb/$env/run.log"      "cocotb/$env/" 2>/dev/null || true;
+        cp "$WORK_DIR/cocotb/$env/.result"       "cocotb/$env/" 2>/dev/null || true;
+        cp "$WORK_DIR/cocotb/$env/results.xml"   "cocotb/$env/" 2>/dev/null || true;
+      done
+  artifacts:
+    when: always
+    paths:
+      - cocotb/*/run.log
+      - cocotb/*/.result
+    reports:
+      junit:
+        - cocotb/*/results.xml
+    expire_in: 30 days
+
+uvm-regression:
+  stage: regression
+  needs: [clone, preflight]
+  tags:
+    - vcs
+  before_script:
+    - export PATH="$VCS_HOME/bin:$VERDI_HOME/bin:$PATH"
+    - export PHC_HOME="$WORK_DIR"
+  script:
+    - echo "VCS version:" && vcs -ID 2>&1 | head -1
+    - make -C "$WORK_DIR/uvm/phc" run_all
+  after_script:
+    - mkdir -p uvm/phc
+    - cp "$WORK_DIR/uvm/phc/sim_build/"*.log uvm/phc/ 2>/dev/null || true
+    - |
+      # Write a .result summary
+      if [ $? -eq 0 ]; then
+        echo "PASS" > uvm/phc/.result
+      else
+        echo "FAIL" > uvm/phc/.result
+      fi
+  artifacts:
+    when: always
+    paths:
+      - uvm/phc/*.log
+      - uvm/phc/.result
     expire_in: 30 days
 
 # ── RTL Architect ────────────────────────────────────────────────────────

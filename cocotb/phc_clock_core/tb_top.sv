@@ -1,0 +1,61 @@
+// Cocotb wrapper for phc_clock_core standalone testing
+module tb_top #(
+    parameter SYS_DATA_W = 32
+)(
+    input  logic                    clk,
+    input  logic                    resetn,
+
+    // Control
+    input  logic                    enable,
+    input  logic                    set_time,
+    input  logic                    capture,
+
+    // Increment configuration
+    input  logic              [7:0] ns_incr,
+    input  logic [SYS_DATA_W-1:0]   ns_incr_frac,
+
+    // Time set values
+    input  logic             [47:0] set_seconds,
+    input  logic             [29:0] set_nanoseconds,
+
+    // Current time outputs
+    output logic             [47:0] seconds,
+    output logic             [29:0] nanoseconds,
+    output logic [SYS_DATA_W-1:0]   sub_nanoseconds,
+
+    // Captured time outputs
+    output logic             [47:0] cap_seconds,
+    output logic             [29:0] cap_nanoseconds,
+    output logic [SYS_DATA_W-1:0]   cap_sub_nanoseconds,
+
+    // PPS output
+    output logic                    pps
+);
+
+    phc_clock_core #(
+        .SYS_DATA_W (SYS_DATA_W)
+    ) u_dut (
+        .clk                (clk),
+        .resetn             (resetn),
+        .enable             (enable),
+        .set_time           (set_time),
+        .capture            (capture),
+        .ns_incr            (ns_incr),
+        .ns_incr_frac       (ns_incr_frac),
+        .set_seconds        (set_seconds),
+        .set_nanoseconds    (set_nanoseconds),
+        .seconds            (seconds),
+        .nanoseconds        (nanoseconds),
+        .sub_nanoseconds    (sub_nanoseconds),
+        .cap_seconds        (cap_seconds),
+        .cap_nanoseconds    (cap_nanoseconds),
+        .cap_sub_nanoseconds(cap_sub_nanoseconds),
+        .pps                (pps)
+    );
+
+    initial begin
+        $dumpfile("waves.vcd");
+        $dumpvars(0, tb_top);
+    end
+
+endmodule

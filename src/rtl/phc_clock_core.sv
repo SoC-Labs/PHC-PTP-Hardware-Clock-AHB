@@ -1,0 +1,119 @@
+//-----------------------------------------------------------------------------
+// SoCLabs PTP Hardware Clock — Clock Core
+// - IEEE 1588 PTP timestamp counter with configurable increment.
+// - Maintains a 48-bit seconds + 30-bit nanoseconds + 32-bit sub-nanosecond
+//   timestamp that increments every clock cycle.
+// - Supports atomic time set and capture operations.
+// - Generates a pulse-per-second (PPS) output on second rollovers.
+//
+// Designed for clock frequencies of 200–250 MHz (4–5 ns period).
+//
+// A joint work commissioned on behalf of SoC Labs, under Arm Academic Access license.
+//
+// Contributors
+//
+// David Mapstone (d.a.mapstone@soton.ac.uk)
+//
+// Copyright 2026, SoC Labs (www.soclabs.org)
+//-----------------------------------------------------------------------------
+
+module phc_clock_core #(
+    parameter SYS_DATA_W = 32
+)(
+    // Clock and Reset
+    input  logic                    clk,
+    input  logic                    resetn,
+
+    // Control
+    input  logic                    enable,
+    input  logic                    set_time,       // Pulse: load set values into counters
+    input  logic                    capture,        // Pulse: latch current time into capture regs
+
+    // Increment configuration (per clock cycle)
+    input  logic              [7:0] ns_incr,        // Integer nanosecond increment (default: 4 for 250 MHz)
+    input  logic [SYS_DATA_W-1:0]   ns_incr_frac,   // Fractional sub-nanosecond increment
+
+    // Time set values
+    input  logic             [47:0] set_seconds,
+    input  logic             [29:0] set_nanoseconds,
+
+    // Current time outputs
+    output logic             [47:0] seconds,
+    output logic             [29:0] nanoseconds,
+    output logic [SYS_DATA_W-1:0]   sub_nanoseconds,
+
+    // Captured time outputs (latched on capture pulse)
+    output logic             [47:0] cap_seconds,
+    output logic             [29:0] cap_nanoseconds,
+    output logic [SYS_DATA_W-1:0]   cap_sub_nanoseconds,
+
+    // Pulse-per-second output (one cycle pulse on second rollover)
+    output logic                    pps
+);
+
+    // -------------------------------------------------------------------------
+    // Constants
+    // -------------------------------------------------------------------------
+    localparam logic [29:0] NS_PER_SECOND = 30'd999_999_999;
+
+    // -------------------------------------------------------------------------
+    // Timestamp counter
+    // -------------------------------------------------------------------------
+    // sub_ns accumulator with carry into nanoseconds
+    logic [SYS_DATA_W:0] sub_ns_sum;    // 33 bits to capture carry
+    logic [30:0]          ns_sum;        // 31 bits to detect >= 1e9
+    logic                 sub_ns_carry;
+    logic                 second_rollover;
+
+    assign sub_ns_sum    = {1'b0, sub_nanoseconds} + {1'b0, ns_incr_frac};
+    assign sub_ns_carry  = sub_ns_sum[SYS_DATA_W];
+
+    // Full nanosecond addition: current + integer increment + fractional carry
+    assign ns_sum        = {1'b0, nanoseconds} + {23'b0, ns_incr} + {30'b0, sub_ns_carry};
+    assign second_rollover = (ns_sum > {1'b0, NS_PER_SECOND});
+
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            seconds         <= 48'b0;
+            nanoseconds     <= 30'b0;
+            sub_nanoseconds <= {SYS_DATA_W{1'b0}};
+            pps             <= 1'b0;
+        end else if (set_time) begin
+            seconds         <= set_seconds;
+            nanoseconds     <= set_nanoseconds;
+            sub_nanoseconds <= {SYS_DATA_W{1'b0}};
+            pps             <= 1'b0;
+        end else if (enable) begin
+            // Sub-nanosecond accumulator
+            sub_nanoseconds <= sub_ns_sum[SYS_DATA_W-1:0];
+
+            if (second_rollover) begin
+                // Subtract 1e9 and increment seconds
+                nanoseconds <= ns_sum[29:0] - NS_PER_SECOND - 30'd1;
+                seconds     <= seconds + 48'd1;
+                pps         <= 1'b1;
+            end else begin
+                nanoseconds <= ns_sum[29:0];
+                pps         <= 1'b0;
+            end
+        end else begin
+            pps <= 1'b0;
+        end
+    end
+
+    // -------------------------------------------------------------------------
+    // Time capture registers (atomic snapshot)
+    // -------------------------------------------------------------------------
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            cap_seconds         <= 48'b0;
+            cap_nanoseconds     <= 30'b0;
+            cap_sub_nanoseconds <= {SYS_DATA_W{1'b0}};
+        end else if (capture) begin
+            cap_seconds         <= seconds;
+            cap_nanoseconds     <= nanoseconds;
+            cap_sub_nanoseconds <= sub_nanoseconds;
+        end
+    end
+
+endmodule

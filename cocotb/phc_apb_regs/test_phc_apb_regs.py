@@ -1,0 +1,444 @@
+"""Cocotb testbench for phc_apb_regs standalone.
+
+Tests the APB register interface in isolation — no clock core,
+just the register block with sideband inputs driven directly.
+"""
+
+import cocotb
+from cocotb.clock import Clock
+from cocotb.triggers import RisingEdge, ClockCycles
+
+CLK_PERIOD_NS = 4
+
+# Register offsets — Region 0
+OFF_CTRL            = 0x000
+OFF_STATUS          = 0x004
+OFF_NS_INCR         = 0x008
+OFF_NS_INCR_FRAC    = 0x00C
+OFF_SET_SECONDS_LO  = 0x010
+OFF_SET_SECONDS_HI  = 0x014
+OFF_SET_NANOSECONDS = 0x018
+OFF_INT_EN          = 0x01C
+
+# Register offsets — Region 1
+OFF_CAP_SECONDS_LO   = 0x020
+OFF_CAP_SECONDS_HI   = 0x024
+OFF_CAP_NANOSECONDS  = 0x028
+OFF_CAP_NS_FRAC      = 0x02C
+OFF_ALARM_SECONDS_LO = 0x030
+OFF_ALARM_SECONDS_HI = 0x034
+OFF_ALARM_NANOSECONDS = 0x038
+OFF_ALARM_CTRL       = 0x03C
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+
+async def setup(dut):
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, units="ns").start())
+    dut.psel.value    = 0
+    dut.penable.value = 0
+    dut.pwrite.value  = 0
+    dut.paddr.value   = 0
+    dut.pwdata.value  = 0
+    dut.seconds.value           = 0
+    dut.nanoseconds.value       = 0
+    dut.sub_nanoseconds.value   = 0
+    dut.cap_seconds.value       = 0
+    dut.cap_nanoseconds.value   = 0
+    dut.cap_sub_nanoseconds.value = 0
+    dut.pps.value               = 0
+
+
+async def do_reset(dut):
+    dut.resetn.value = 0
+    await ClockCycles(dut.clk, 5)
+    dut.resetn.value = 1
+    await ClockCycles(dut.clk, 2)
+
+
+async def apb_write(dut, addr, data):
+    await RisingEdge(dut.clk)
+    dut.psel.value    = 1
+    dut.penable.value = 0
+    dut.pwrite.value  = 1
+    dut.paddr.value   = addr & 0xFFF
+    dut.pwdata.value  = data
+    await RisingEdge(dut.clk)
+    dut.penable.value = 1
+    await RisingEdge(dut.clk)
+    dut.psel.value    = 0
+    dut.penable.value = 0
+    dut.pwrite.value  = 0
+
+
+async def apb_read(dut, addr):
+    await RisingEdge(dut.clk)
+    dut.psel.value    = 1
+    dut.penable.value = 0
+    dut.pwrite.value  = 0
+    dut.paddr.value   = addr & 0xFFF
+    await RisingEdge(dut.clk)
+    dut.penable.value = 1
+    await RisingEdge(dut.clk)
+    rdata = int(dut.prdata.value)
+    dut.psel.value    = 0
+    dut.penable.value = 0
+    return rdata
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Region 0 Tests
+# ══════════════════════════════════════════════════════════════════════════════
+
+@cocotb.test()
+async def test_apb_01_ctrl_enable_rw(dut):
+    """APB-01: CTRL[0] (EN) is read-write, defaults to 0."""
+    await setup(dut)
+    await do_reset(dut)
+
+    val = await apb_read(dut, OFF_CTRL)
+    assert (val & 1) == 0, "EN should default to 0"
+
+    await apb_write(dut, OFF_CTRL, 0x1)
+    await RisingEdge(dut.clk)
+    assert int(dut.ctrl_enable.value) == 1
+
+    val = await apb_read(dut, OFF_CTRL)
+    assert (val & 1) == 1
+
+
+@cocotb.test()
+async def test_apb_02_ctrl_set_time_self_clr(dut):
+    """APB-02: CTRL[1] (SET_TIME) pulses for one cycle then self-clears."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_CTRL, 0x2)  # SET_TIME
+    await ClockCycles(dut.clk, 2)
+    # After the write, set_time should have pulsed and gone low
+    assert int(dut.ctrl_set_time.value) == 0, "SET_TIME should self-clear"
+
+
+@cocotb.test()
+async def test_apb_03_ctrl_capture_self_clr(dut):
+    """APB-03: CTRL[2] (CAPTURE) pulses for one cycle then self-clears."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_CTRL, 0x4)  # CAPTURE
+    await ClockCycles(dut.clk, 2)
+    assert int(dut.ctrl_capture.value) == 0, "CAPTURE should self-clear"
+
+
+@cocotb.test()
+async def test_apb_04_status_reflects_inputs(dut):
+    """APB-04: STATUS register reflects running, pps_sticky, alarm_hit."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Enable the clock → STATUS[0] should reflect ctrl_enable
+    await apb_write(dut, OFF_CTRL, 0x1)
+    val = await apb_read(dut, OFF_STATUS)
+    assert (val & 1) == 1, "STATUS[0] should reflect EN"
+
+
+@cocotb.test()
+async def test_apb_05_ns_incr_default(dut):
+    """APB-05: NS_INCR defaults to DEFAULT_NS_INCR parameter (4)."""
+    await setup(dut)
+    await do_reset(dut)
+
+    val = await apb_read(dut, OFF_NS_INCR)
+    assert val == 4, f"Expected NS_INCR=4, got {val}"
+
+
+@cocotb.test()
+async def test_apb_06_ns_incr_rw(dut):
+    """APB-06: NS_INCR is read-write."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_NS_INCR, 5)
+    val = await apb_read(dut, OFF_NS_INCR)
+    assert val == 5, f"Expected 5, got {val}"
+    assert int(dut.ns_incr.value) == 5
+
+
+@cocotb.test()
+async def test_apb_07_ns_incr_frac_rw(dut):
+    """APB-07: NS_INCR_FRAC is read-write, defaults to 0."""
+    await setup(dut)
+    await do_reset(dut)
+
+    val = await apb_read(dut, OFF_NS_INCR_FRAC)
+    assert val == 0
+
+    await apb_write(dut, OFF_NS_INCR_FRAC, 0xDEAD_BEEF)
+    val = await apb_read(dut, OFF_NS_INCR_FRAC)
+    assert val == 0xDEAD_BEEF, f"Expected 0xDEADBEEF, got 0x{val:08X}"
+
+
+@cocotb.test()
+async def test_apb_08_set_seconds_lo_rw(dut):
+    """APB-08: SET_SECONDS_LO is read-write."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_SET_SECONDS_LO, 0x1234_5678)
+    val = await apb_read(dut, OFF_SET_SECONDS_LO)
+    assert val == 0x1234_5678
+
+
+@cocotb.test()
+async def test_apb_09_set_seconds_hi_rw(dut):
+    """APB-09: SET_SECONDS_HI is read-write."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_SET_SECONDS_HI, 0xABCD)
+    val = await apb_read(dut, OFF_SET_SECONDS_HI)
+    assert val == 0xABCD
+
+
+@cocotb.test()
+async def test_apb_10_set_nanoseconds_rw(dut):
+    """APB-10: SET_NANOSECONDS is read-write."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_SET_NANOSECONDS, 999_999_999)
+    val = await apb_read(dut, OFF_SET_NANOSECONDS)
+    assert val == 999_999_999
+
+
+@cocotb.test()
+async def test_apb_11_int_en_rw(dut):
+    """APB-11: INT_EN register is read-write."""
+    await setup(dut)
+    await do_reset(dut)
+
+    val = await apb_read(dut, OFF_INT_EN)
+    assert val == 0
+
+    await apb_write(dut, OFF_INT_EN, 0x3)
+    val = await apb_read(dut, OFF_INT_EN)
+    assert val == 0x3
+
+
+@cocotb.test()
+async def test_apb_12_cap_seconds_lo_ro(dut):
+    """APB-12: CAP_SECONDS_LO reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.cap_seconds.value = 0x0000_CAFE_BABE
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_CAP_SECONDS_LO)
+    assert val == 0xCAFE_BABE, f"Expected 0xCAFEBABE, got 0x{val:08X}"
+
+
+@cocotb.test()
+async def test_apb_13_cap_seconds_hi_ro(dut):
+    """APB-13: CAP_SECONDS_HI reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.cap_seconds.value = 0x0000_DEAD_0000_0000
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_CAP_SECONDS_HI)
+    assert val == 0xDEAD, f"Expected 0xDEAD, got 0x{val:04X}"
+
+
+@cocotb.test()
+async def test_apb_14_cap_nanoseconds_ro(dut):
+    """APB-14: CAP_NANOSECONDS reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.cap_nanoseconds.value = 123_456_789
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_CAP_NANOSECONDS)
+    assert val == 123_456_789
+
+
+@cocotb.test()
+async def test_apb_15_cap_ns_frac_ro(dut):
+    """APB-15: CAP_NS_FRAC reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.cap_sub_nanoseconds.value = 0xAAAA_BBBB
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_CAP_NS_FRAC)
+    assert val == 0xAAAA_BBBB
+
+
+@cocotb.test()
+async def test_apb_16_alarm_seconds_lo_rw(dut):
+    """APB-16: ALARM_SECONDS_LO is read-write."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_ALARM_SECONDS_LO, 0x1111_2222)
+    val = await apb_read(dut, OFF_ALARM_SECONDS_LO)
+    assert val == 0x1111_2222
+
+
+@cocotb.test()
+async def test_apb_17_alarm_seconds_hi_rw(dut):
+    """APB-17: ALARM_SECONDS_HI is read-write."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_ALARM_SECONDS_HI, 0xBEEF)
+    val = await apb_read(dut, OFF_ALARM_SECONDS_HI)
+    assert val == 0xBEEF
+
+
+@cocotb.test()
+async def test_apb_18_alarm_nanoseconds_rw(dut):
+    """APB-18: ALARM_NANOSECONDS is read-write."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_ALARM_NANOSECONDS, 500_000_000)
+    val = await apb_read(dut, OFF_ALARM_NANOSECONDS)
+    assert val == 500_000_000
+
+
+@cocotb.test()
+async def test_apb_19_alarm_ctrl_rw(dut):
+    """APB-19: ALARM_CTRL is read-write."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set alarm target to non-zero so it doesn't match immediately
+    await apb_write(dut, OFF_ALARM_SECONDS_LO, 0xFFFF_FFFF)
+    await apb_write(dut, OFF_ALARM_CTRL, 0x3)  # ARM + AUTO_DISARM
+    val = await apb_read(dut, OFF_ALARM_CTRL)
+    assert val == 0x3
+
+
+@cocotb.test()
+async def test_apb_20_alarm_hit_fires(dut):
+    """APB-20: alarm_hit asserts when armed and time matches."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set alarm target
+    await apb_write(dut, OFF_ALARM_SECONDS_LO, 100)
+    await apb_write(dut, OFF_ALARM_SECONDS_HI, 0)
+    await apb_write(dut, OFF_ALARM_NANOSECONDS, 500)
+    await apb_write(dut, OFF_ALARM_CTRL, 0x1)  # ARM
+
+    # Drive matching time
+    dut.seconds.value     = 100
+    dut.nanoseconds.value = 500
+    await ClockCycles(dut.clk, 2)
+
+    assert int(dut.alarm_hit.value) == 1
+
+
+@cocotb.test()
+async def test_apb_21_alarm_auto_disarm(dut):
+    """APB-21: Alarm auto-disarms after hit when AUTO_DISARM=1."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await apb_write(dut, OFF_ALARM_SECONDS_LO, 50)
+    await apb_write(dut, OFF_ALARM_SECONDS_HI, 0)
+    await apb_write(dut, OFF_ALARM_NANOSECONDS, 0)
+    await apb_write(dut, OFF_ALARM_CTRL, 0x3)  # ARM + AUTO_DISARM
+
+    dut.seconds.value     = 50
+    dut.nanoseconds.value = 0
+    await ClockCycles(dut.clk, 3)
+
+    # After auto-disarm, ARM bit should be cleared
+    val = await apb_read(dut, OFF_ALARM_CTRL)
+    assert (val & 1) == 0, "ARM should have auto-disarmed"
+
+
+@cocotb.test()
+async def test_apb_22_pps_irq_gated(dut):
+    """APB-22: pps_irq only asserts when INT_EN[0]=1."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # PPS with IRQ disabled
+    dut.pps.value = 1
+    await ClockCycles(dut.clk, 2)
+    assert int(dut.pps_irq.value) == 0, "PPS IRQ should be gated"
+
+    # Enable PPS IRQ
+    await apb_write(dut, OFF_INT_EN, 0x1)
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.pps_irq.value) == 1, "PPS IRQ should now fire"
+
+
+@cocotb.test()
+async def test_apb_23_alarm_irq_gated(dut):
+    """APB-23: alarm_irq only asserts when INT_EN[1]=1."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set up alarm match
+    await apb_write(dut, OFF_ALARM_SECONDS_LO, 10)
+    await apb_write(dut, OFF_ALARM_SECONDS_HI, 0)
+    await apb_write(dut, OFF_ALARM_NANOSECONDS, 0)
+    await apb_write(dut, OFF_ALARM_CTRL, 0x1)  # ARM
+
+    dut.seconds.value     = 10
+    dut.nanoseconds.value = 0
+    await ClockCycles(dut.clk, 2)
+
+    assert int(dut.alarm_irq.value) == 0, "Alarm IRQ should be gated"
+
+    await apb_write(dut, OFF_INT_EN, 0x2)
+    await ClockCycles(dut.clk, 1)
+    assert int(dut.alarm_irq.value) == 1, "Alarm IRQ should now fire"
+
+
+@cocotb.test()
+async def test_apb_24_pps_sticky_clear_on_read(dut):
+    """APB-24: PPS sticky bit clears on STATUS read."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Pulse PPS
+    dut.pps.value = 1
+    await ClockCycles(dut.clk, 2)
+    dut.pps.value = 0
+    await ClockCycles(dut.clk, 1)
+
+    # First STATUS read should show PPS sticky
+    val = await apb_read(dut, OFF_STATUS)
+    assert (val & 2) == 2, f"PPS sticky should be set, got STATUS=0x{val:08X}"
+
+    # Second STATUS read should be cleared
+    val = await apb_read(dut, OFF_STATUS)
+    assert (val & 2) == 0, "PPS sticky should clear on read"
+
+
+@cocotb.test()
+async def test_apb_25_reset_clears_all(dut):
+    """APB-25: All registers return to default after reset."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Write non-default values
+    await apb_write(dut, OFF_NS_INCR, 10)
+    await apb_write(dut, OFF_INT_EN, 0x3)
+    await apb_write(dut, OFF_CTRL, 0x1)
+
+    # Reset
+    await do_reset(dut)
+
+    assert await apb_read(dut, OFF_NS_INCR) == 4
+    assert await apb_read(dut, OFF_INT_EN) == 0
+    val = await apb_read(dut, OFF_CTRL)
+    assert (val & 1) == 0

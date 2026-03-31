@@ -1,0 +1,3 @@
+${PHC_HOME}/syn/asic/design-compiler/phc_dc_output/phc.mapped.v
+${STDCELL_VERILOG}/sc12_cln65lp_base_rvt_udp.v
+${STDCELL_VERILOG}/sc12_cln65lp_base_rvt.v

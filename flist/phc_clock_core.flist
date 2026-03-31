@@ -1,0 +1,2 @@
++incdir+${PHC_HOME}/src/rtl
+${PHC_HOME}/src/rtl/phc_clock_core.sv

@@ -1,0 +1,283 @@
+//-----------------------------------------------------------------------------
+// SoCLabs PTP Hardware Clock — APB Register Interface
+// - APB slave register block for configuration, status, time capture,
+//   and alarm control for the PTP hardware clock.
+//
+// A joint work commissioned on behalf of SoC Labs, under Arm Academic Access license.
+//
+// Contributors
+//
+// David Mapstone (d.a.mapstone@soton.ac.uk)
+//
+// Copyright 2026, SoC Labs (www.soclabs.org)
+//-----------------------------------------------------------------------------
+
+module phc_apb_regs #(
+    parameter SYS_DATA_W = 32,
+    parameter APB_ADDR_W = 12,
+    parameter [7:0] DEFAULT_NS_INCR = 8'd4      // 4 ns for 250 MHz
+)(
+    // Clock and Reset
+    input  logic                    clk,
+    input  logic                    resetn,
+
+    // APB Slave Interface
+    input  logic                    psel,
+    input  logic                    penable,
+    input  logic                    pwrite,
+    // hal lint_off USEPRT
+    input  logic   [APB_ADDR_W-1:0] paddr,       // Only paddr[5:2] decoded
+    // hal lint_on USEPRT
+    input  logic   [SYS_DATA_W-1:0] pwdata,
+    output logic   [SYS_DATA_W-1:0] prdata,
+    output logic                    pready,
+    output logic                    pslverr,
+
+    // Clock core control outputs
+    output logic                    ctrl_enable,
+    output logic                    ctrl_set_time,   // Self-clearing pulse
+    output logic                    ctrl_capture,    // Self-clearing pulse
+
+    // Increment configuration outputs (to clock core)
+    output logic              [7:0] ns_incr,
+    output logic [SYS_DATA_W-1:0]   ns_incr_frac,
+
+    // Time set outputs (to clock core)
+    output logic             [47:0] set_seconds,
+    output logic             [29:0] set_nanoseconds,
+
+    // Current time inputs (from clock core)
+    input  logic             [47:0] seconds,
+    input  logic             [29:0] nanoseconds,
+    input  logic [SYS_DATA_W-1:0]   sub_nanoseconds,
+
+    // Captured time inputs (from clock core)
+    input  logic             [47:0] cap_seconds,
+    input  logic             [29:0] cap_nanoseconds,
+    input  logic [SYS_DATA_W-1:0]   cap_sub_nanoseconds,
+
+    // PPS input (from clock core)
+    input  logic                    pps,
+
+    // Alarm match output
+    output logic                    alarm_hit,
+
+    // IRQ outputs
+    output logic                    pps_irq,
+    output logic                    alarm_irq
+);
+
+    // -------------------------------------------------------------------------
+    // APB Register Map
+    // -------------------------------------------------------------------------
+    // Region 0 (paddr[5]=0): Core Configuration
+    //   0x000: CTRL             (RW) - [0]=EN, [1]=SET_TIME (W1S, self-clr), [2]=CAPTURE (W1S, self-clr)
+    //   0x004: STATUS           (RO) - [0]=running, [1]=pps, [2]=alarm_hit
+    //   0x008: NS_INCR          (RW) - Nanosecond increment per cycle [7:0]
+    //   0x00C: NS_INCR_FRAC     (RW) - Sub-nanosecond fractional increment [31:0]
+    //   0x010: SET_SECONDS_LO   (RW) - Seconds to load [31:0]
+    //   0x014: SET_SECONDS_HI   (RW) - Seconds to load [47:32]
+    //   0x018: SET_NANOSECONDS  (RW) - Nanoseconds to load [29:0]
+    //   0x01C: INT_EN           (RW) - [0]=PPS IRQ en, [1]=ALARM IRQ en
+    //
+    // Region 1 (paddr[5]=1): Capture and Alarm
+    //   0x020: CAP_SECONDS_LO   (RO) - Captured seconds [31:0]
+    //   0x024: CAP_SECONDS_HI   (RO) - Captured seconds [47:32]
+    //   0x028: CAP_NANOSECONDS  (RO) - Captured nanoseconds [29:0]
+    //   0x02C: CAP_NS_FRAC      (RO) - Captured sub-nanoseconds [31:0]
+    //   0x030: ALARM_SECONDS_LO (RW) - Alarm seconds [31:0]
+    //   0x034: ALARM_SECONDS_HI (RW) - Alarm seconds [47:32]
+    //   0x038: ALARM_NANOSECONDS(RW) - Alarm nanoseconds [29:0]
+    //   0x03C: ALARM_CTRL       (RW) - [0]=ARM, [1]=AUTO_DISARM
+    // -------------------------------------------------------------------------
+
+    // APB decode
+    wire apb_region = paddr[5];
+    wire apb_write  = psel && penable && pwrite;
+    wire apb_read   = psel && penable && !pwrite;
+
+    // ── Region 0: Configuration Registers ───────────────────────────────────
+
+    // CTRL register (0x000)
+    logic ctrl_enable_r;
+    logic ctrl_set_time_r;
+    logic ctrl_capture_r;
+
+    assign ctrl_enable  = ctrl_enable_r;
+    assign ctrl_set_time = ctrl_set_time_r;
+    assign ctrl_capture  = ctrl_capture_r;
+
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            ctrl_enable_r   <= 1'b0;
+            ctrl_set_time_r <= 1'b0;
+            ctrl_capture_r  <= 1'b0;
+        end else begin
+            // Self-clearing pulses: assert for one cycle only
+            ctrl_set_time_r <= 1'b0;
+            ctrl_capture_r  <= 1'b0;
+
+            if (apb_write && !apb_region && paddr[4:2] == 3'h0) begin
+                ctrl_enable_r <= pwdata[0];
+                if (pwdata[1]) ctrl_set_time_r <= 1'b1;
+                if (pwdata[2]) ctrl_capture_r  <= 1'b1;
+            end
+        end
+    end
+
+    // NS_INCR register (0x008)
+    logic [7:0] ns_incr_r;
+    assign ns_incr = ns_incr_r;
+
+    // NS_INCR_FRAC register (0x00C)
+    logic [SYS_DATA_W-1:0] ns_incr_frac_r;
+    assign ns_incr_frac = ns_incr_frac_r;
+
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            ns_incr_r      <= DEFAULT_NS_INCR;
+            ns_incr_frac_r <= {SYS_DATA_W{1'b0}};
+        end else if (apb_write && !apb_region) begin
+            case (paddr[4:2])
+                3'h2: ns_incr_r      <= pwdata[7:0];
+                3'h3: ns_incr_frac_r <= pwdata;
+                default: ;
+            endcase
+        end
+    end
+
+    // SET_SECONDS / SET_NANOSECONDS registers (0x010–0x018)
+    logic [SYS_DATA_W-1:0] set_seconds_lo_r;
+    logic [15:0]            set_seconds_hi_r;
+    logic [29:0]            set_nanoseconds_r;
+
+    assign set_seconds     = {set_seconds_hi_r, set_seconds_lo_r};
+    assign set_nanoseconds = set_nanoseconds_r;
+
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            set_seconds_lo_r  <= {SYS_DATA_W{1'b0}};
+            set_seconds_hi_r  <= 16'b0;
+            set_nanoseconds_r <= 30'b0;
+        end else if (apb_write && !apb_region) begin
+            case (paddr[4:2])
+                3'h4: set_seconds_lo_r  <= pwdata;
+                3'h5: set_seconds_hi_r  <= pwdata[15:0];
+                3'h6: set_nanoseconds_r <= pwdata[29:0];
+                default: ;
+            endcase
+        end
+    end
+
+    // INT_EN register (0x01C)
+    logic int_en_pps;
+    logic int_en_alarm;
+
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            int_en_pps   <= 1'b0;
+            int_en_alarm <= 1'b0;
+        end else if (apb_write && !apb_region && paddr[4:2] == 3'h7) begin
+            int_en_pps   <= pwdata[0];
+            int_en_alarm <= pwdata[1];
+        end
+    end
+
+    // ── Region 1: Alarm Registers ───────────────────────────────────────────
+
+    logic [SYS_DATA_W-1:0] alarm_seconds_lo_r;
+    logic [15:0]            alarm_seconds_hi_r;
+    logic [29:0]            alarm_nanoseconds_r;
+    logic                   alarm_arm_r;
+    logic                   alarm_auto_disarm_r;
+
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            alarm_seconds_lo_r  <= {SYS_DATA_W{1'b0}};
+            alarm_seconds_hi_r  <= 16'b0;
+            alarm_nanoseconds_r <= 30'b0;
+            alarm_arm_r         <= 1'b0;
+            alarm_auto_disarm_r <= 1'b0;
+        end else begin
+            // Auto-disarm on alarm hit
+            if (alarm_hit && alarm_auto_disarm_r)
+                alarm_arm_r <= 1'b0;
+
+            if (apb_write && apb_region) begin
+                case (paddr[4:2])
+                    3'h4: alarm_seconds_lo_r  <= pwdata;
+                    3'h5: alarm_seconds_hi_r  <= pwdata[15:0];
+                    3'h6: alarm_nanoseconds_r <= pwdata[29:0];
+                    3'h7: begin
+                        alarm_arm_r         <= pwdata[0];
+                        alarm_auto_disarm_r <= pwdata[1];
+                    end
+                    default: ;
+                endcase
+            end
+        end
+    end
+
+    // ── Alarm comparison ────────────────────────────────────────────────────
+
+    wire [47:0] alarm_seconds = {alarm_seconds_hi_r, alarm_seconds_lo_r};
+
+    assign alarm_hit = alarm_arm_r &&
+                       (seconds == alarm_seconds) &&
+                       (nanoseconds >= alarm_nanoseconds_r);
+
+    // ── PPS sticky status ───────────────────────────────────────────────────
+
+    logic pps_sticky;
+
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            pps_sticky <= 1'b0;
+        end else if (pps) begin
+            pps_sticky <= 1'b1;
+        end else if (apb_read && !apb_region && paddr[4:2] == 3'h1) begin
+            // Clear on read of STATUS register
+            pps_sticky <= 1'b0;
+        end
+    end
+
+    // ── IRQ outputs ─────────────────────────────────────────────────────────
+
+    assign pps_irq   = pps_sticky & int_en_pps;
+    assign alarm_irq = alarm_hit  & int_en_alarm;
+
+    // ── APB Read Mux ────────────────────────────────────────────────────────
+
+    always_comb begin
+        prdata = '0;
+        if (apb_region) begin
+            case (paddr[4:2])
+                3'h0:    prdata = cap_seconds[31:0];
+                3'h1:    prdata = {{(SYS_DATA_W-16){1'b0}}, cap_seconds[47:32]};
+                3'h2:    prdata = {{(SYS_DATA_W-30){1'b0}}, cap_nanoseconds};
+                3'h3:    prdata = cap_sub_nanoseconds;
+                3'h4:    prdata = alarm_seconds_lo_r;
+                3'h5:    prdata = {{(SYS_DATA_W-16){1'b0}}, alarm_seconds_hi_r};
+                3'h6:    prdata = {{(SYS_DATA_W-30){1'b0}}, alarm_nanoseconds_r};
+                3'h7:    prdata = {{(SYS_DATA_W-2){1'b0}}, alarm_auto_disarm_r, alarm_arm_r};
+                default: ;
+            endcase
+        end else begin
+            case (paddr[4:2])
+                3'h0:    prdata = {{(SYS_DATA_W-3){1'b0}}, 1'b0, 1'b0, ctrl_enable_r};
+                3'h1:    prdata = {{(SYS_DATA_W-3){1'b0}}, alarm_hit, pps_sticky, ctrl_enable_r};
+                3'h2:    prdata = {{(SYS_DATA_W-8){1'b0}}, ns_incr_r};
+                3'h3:    prdata = ns_incr_frac_r;
+                3'h4:    prdata = set_seconds_lo_r;
+                3'h5:    prdata = {{(SYS_DATA_W-16){1'b0}}, set_seconds_hi_r};
+                3'h6:    prdata = {{(SYS_DATA_W-30){1'b0}}, set_nanoseconds_r};
+                3'h7:    prdata = {{(SYS_DATA_W-2){1'b0}}, int_en_alarm, int_en_pps};
+                default: ;
+            endcase
+        end
+    end
+
+    assign pready  = 1'b1;
+    assign pslverr = 1'b0;
+
+endmodule

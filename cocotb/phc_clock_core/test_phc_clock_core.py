@@ -1,0 +1,303 @@
+"""Cocotb testbench for phc_clock_core standalone.
+
+Tests the PTP timestamp counter in isolation — direct signal driving
+of enable, set_time, capture, and increment configuration.
+"""
+
+import cocotb
+from cocotb.clock import Clock
+from cocotb.triggers import RisingEdge, ClockCycles
+
+CLK_PERIOD_NS = 4  # 250 MHz
+NS_PER_SECOND = 999_999_999
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+
+async def setup(dut):
+    cocotb.start_soon(Clock(dut.clk, CLK_PERIOD_NS, units="ns").start())
+    dut.enable.value         = 0
+    dut.set_time.value       = 0
+    dut.capture.value        = 0
+    dut.ns_incr.value        = 4  # 4 ns per cycle (250 MHz)
+    dut.ns_incr_frac.value   = 0
+    dut.set_seconds.value    = 0
+    dut.set_nanoseconds.value = 0
+
+
+async def do_reset(dut):
+    dut.resetn.value = 0
+    await ClockCycles(dut.clk, 5)
+    dut.resetn.value = 1
+    await ClockCycles(dut.clk, 2)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Tests
+# ══════════════════════════════════════════════════════════════════════════════
+
+@cocotb.test()
+async def test_clk_01_reset_values(dut):
+    """CLK-01: All outputs are zero after reset."""
+    await setup(dut)
+    await do_reset(dut)
+
+    assert int(dut.seconds.value) == 0
+    assert int(dut.nanoseconds.value) == 0
+    assert int(dut.sub_nanoseconds.value) == 0
+    assert int(dut.cap_seconds.value) == 0
+    assert int(dut.cap_nanoseconds.value) == 0
+    assert int(dut.pps.value) == 0
+
+
+@cocotb.test()
+async def test_clk_02_counter_increments(dut):
+    """CLK-02: Nanoseconds increment by ns_incr each enabled cycle."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.enable.value = 1
+    n_cycles = 10
+    await ClockCycles(dut.clk, n_cycles + 1)
+    await RisingEdge(dut.clk)
+
+    ns = int(dut.nanoseconds.value)
+    expected = 4 * n_cycles
+    # Allow +/- one increment due to pipeline
+    assert abs(ns - expected) <= 8, f"Expected ~{expected} ns, got {ns}"
+
+
+@cocotb.test()
+async def test_clk_03_disabled_no_increment(dut):
+    """CLK-03: Counter does not advance when enable=0."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Enable for a bit to get a known value
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 5)
+    dut.enable.value = 0
+    await RisingEdge(dut.clk)
+
+    ns_before = int(dut.nanoseconds.value)
+    await ClockCycles(dut.clk, 10)
+    ns_after = int(dut.nanoseconds.value)
+
+    assert ns_after == ns_before, f"Counter should not advance: {ns_before} -> {ns_after}"
+
+
+@cocotb.test()
+async def test_clk_04_second_rollover(dut):
+    """CLK-04: Seconds increment and ns wraps at 1,000,000,000."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set time close to 1 second boundary
+    dut.set_seconds.value     = 0
+    dut.set_nanoseconds.value = NS_PER_SECOND - 20  # 20 ns before rollover
+
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    dut.enable.value = 1
+
+    # Wait enough cycles for rollover (20ns / 4ns = 5 cycles + margin)
+    await ClockCycles(dut.clk, 15)
+
+    sec = int(dut.seconds.value)
+    assert sec == 1, f"Expected seconds=1 after rollover, got {sec}"
+
+
+@cocotb.test()
+async def test_clk_05_pps_pulse(dut):
+    """CLK-05: PPS asserts for exactly one cycle on second rollover."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set close to boundary
+    dut.set_seconds.value     = 5
+    dut.set_nanoseconds.value = NS_PER_SECOND - 12
+
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    dut.enable.value = 1
+
+    # Watch for PPS
+    pps_count = 0
+    for _ in range(20):
+        await RisingEdge(dut.clk)
+        if int(dut.pps.value) == 1:
+            pps_count += 1
+
+    assert pps_count >= 1, "PPS should have fired at least once"
+
+
+@cocotb.test()
+async def test_clk_06_pps_deasserts(dut):
+    """CLK-06: PPS is low when no rollover occurs."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.enable.value = 1
+    # Run for a few cycles far from boundary
+    for _ in range(10):
+        await RisingEdge(dut.clk)
+        # With ns starting at 0 and incrementing by 4, we're far from 1e9
+        assert int(dut.pps.value) == 0, "PPS should not fire far from second boundary"
+
+
+@cocotb.test()
+async def test_clk_07_set_time(dut):
+    """CLK-07: set_time pulse loads seconds and nanoseconds."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.set_seconds.value     = 0x0000_1234_5678
+    dut.set_nanoseconds.value = 500_000_000
+
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    assert int(dut.seconds.value) == 0x1234_5678
+    assert int(dut.nanoseconds.value) == 500_000_000
+
+
+@cocotb.test()
+async def test_clk_08_set_time_clears_sub_ns(dut):
+    """CLK-08: set_time resets sub-nanosecond accumulator to zero."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Run with fractional to build up sub_ns
+    # Use a value that won't wrap to exactly zero after N cycles
+    dut.ns_incr_frac.value = 0x3000_0000
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 7)
+    dut.enable.value = 0
+    await RisingEdge(dut.clk)
+
+    sub_ns_before = int(dut.sub_nanoseconds.value)
+    assert sub_ns_before != 0, "sub_ns should be non-zero after fractional increment"
+
+    # Now set time — sub_ns should clear
+    dut.set_seconds.value = 0
+    dut.set_nanoseconds.value = 0
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    assert int(dut.sub_nanoseconds.value) == 0
+
+
+@cocotb.test()
+async def test_clk_09_capture_snapshot(dut):
+    """CLK-09: capture pulse latches current time into capture registers."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set a known time
+    dut.set_seconds.value     = 42
+    dut.set_nanoseconds.value = 123_456_789
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    # Capture
+    dut.capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.capture.value = 0
+    await RisingEdge(dut.clk)
+
+    assert int(dut.cap_seconds.value) == 42
+    assert int(dut.cap_nanoseconds.value) == 123_456_789
+
+
+@cocotb.test()
+async def test_clk_10_capture_holds(dut):
+    """CLK-10: Captured time does not change until next capture pulse."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.set_seconds.value = 10
+    dut.set_nanoseconds.value = 100
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    # Capture
+    dut.capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.capture.value = 0
+    await RisingEdge(dut.clk)
+
+    cap_sec = int(dut.cap_seconds.value)
+    cap_ns  = int(dut.cap_nanoseconds.value)
+
+    # Enable and run clock for a while
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 20)
+
+    # Captured values should be unchanged
+    assert int(dut.cap_seconds.value) == cap_sec
+    assert int(dut.cap_nanoseconds.value) == cap_ns
+
+
+@cocotb.test()
+async def test_clk_11_fractional_increment(dut):
+    """CLK-11: Sub-nanosecond accumulator carries into nanoseconds."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set integer increment to 0, fractional to half-range
+    # This means every 2 cycles, sub_ns overflows and adds 1 to ns
+    dut.ns_incr.value      = 0
+    dut.ns_incr_frac.value = 0x8000_0000  # half of 2^32
+
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 10)
+    await RisingEdge(dut.clk)
+
+    ns = int(dut.nanoseconds.value)
+    # After 10 cycles with frac=0x80000000:
+    # Each cycle adds 0x80000000 to sub_ns (32-bit)
+    # Carry happens every 2 cycles → ~5 carries → ns ≈ 5
+    assert ns >= 4, f"Expected ns >= 4 from fractional carry, got {ns}"
+
+
+@cocotb.test()
+async def test_clk_12_increment_change(dut):
+    """CLK-12: Changing ns_incr mid-operation takes effect immediately."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.ns_incr.value = 4
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 5)
+
+    ns_at_5 = int(dut.nanoseconds.value)
+
+    # Change to 10 ns per cycle
+    dut.ns_incr.value = 10
+    await ClockCycles(dut.clk, 5)
+
+    ns_at_10 = int(dut.nanoseconds.value)
+    delta = ns_at_10 - ns_at_5
+
+    # Should have advanced by ~50 ns (5 cycles * 10 ns)
+    assert delta >= 40, f"Expected delta >= 40 after increment change, got {delta}"

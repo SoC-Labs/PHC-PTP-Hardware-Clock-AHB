@@ -1,0 +1,6 @@
++incdir+${PHC_HOME}/src/rtl
+${CMSDK_DIR}/logical/cmsdk_ahb_to_apb/verilog/cmsdk_ahb_to_apb.v
+${PHC_HOME}/src/rtl/phc_clock_core.sv
+${PHC_HOME}/src/rtl/phc_apb_regs.sv
+${PHC_HOME}/src/rtl/phc.sv
+${PHC_HOME}/src/rtl/phc_ahb.sv

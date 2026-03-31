@@ -1,0 +1,104 @@
+# PHC (PTP Hardware Clock) Verification Plan
+
+## Overview
+
+This document describes the cocotb-based verification plan for the PTP Hardware
+Clock IP.  The design is verified at four levels of hierarchy:
+
+| Environment       | DUT              | Description                                    |
+|-------------------|------------------|------------------------------------------------|
+| `phc_clock_core`  | `phc_clock_core` | Timestamp counter unit tests                   |
+| `phc_apb_regs`    | `phc_apb_regs`   | APB register interface unit tests              |
+| `phc`             | `phc`            | Integration tests (clock core + APB regs)      |
+| `phc_ahb`         | `PHC_AHB`        | AHB wrapper tests (via cmsdk_ahb_to_apb bridge)|
+
+---
+
+## 1. phc_clock_core (Unit Tests)
+
+Tests the timestamp counter in isolation with direct signal driving.
+
+| ID      | Test Name                        | Description                                                        |
+|---------|----------------------------------|--------------------------------------------------------------------|
+| CLK-01  | `test_reset_values`              | All outputs are zero after reset                                   |
+| CLK-02  | `test_counter_increments`        | Nanoseconds increment by `ns_incr` each enabled cycle              |
+| CLK-03  | `test_disabled_no_increment`     | Counter does not advance when `enable=0`                           |
+| CLK-04  | `test_second_rollover`           | Seconds increment and ns wraps at 1,000,000,000                    |
+| CLK-05  | `test_pps_pulse`                 | PPS asserts for exactly one cycle on second rollover               |
+| CLK-06  | `test_pps_deasserts`             | PPS is low when no rollover occurs                                 |
+| CLK-07  | `test_set_time`                  | `set_time` pulse loads seconds and nanoseconds                     |
+| CLK-08  | `test_set_time_clears_sub_ns`    | `set_time` resets sub-nanosecond accumulator to zero               |
+| CLK-09  | `test_capture_snapshot`          | `capture` pulse latches current time into capture registers        |
+| CLK-10  | `test_capture_holds`             | Captured time does not change until next capture pulse             |
+| CLK-11  | `test_fractional_increment`      | Sub-nanosecond accumulator carries into nanoseconds                |
+| CLK-12  | `test_increment_change`          | Changing `ns_incr` mid-operation takes effect immediately          |
+
+---
+
+## 2. phc_apb_regs (Unit Tests)
+
+Tests the APB register block in isolation with sideband inputs driven directly.
+
+| ID      | Test Name                        | Description                                                        |
+|---------|----------------------------------|--------------------------------------------------------------------|
+| APB-01  | `test_ctrl_enable_rw`            | CTRL[0] (EN) is read-write, defaults to 0                         |
+| APB-02  | `test_ctrl_set_time_self_clr`    | CTRL[1] (SET_TIME) pulses for one cycle then self-clears           |
+| APB-03  | `test_ctrl_capture_self_clr`     | CTRL[2] (CAPTURE) pulses for one cycle then self-clears            |
+| APB-04  | `test_status_reflects_inputs`    | STATUS register reflects running, pps, alarm_hit                   |
+| APB-05  | `test_ns_incr_default`           | NS_INCR defaults to DEFAULT_NS_INCR parameter (4)                 |
+| APB-06  | `test_ns_incr_rw`               | NS_INCR is read-write                                              |
+| APB-07  | `test_ns_incr_frac_rw`          | NS_INCR_FRAC is read-write, defaults to 0                         |
+| APB-08  | `test_set_seconds_lo_rw`        | SET_SECONDS_LO is read-write                                       |
+| APB-09  | `test_set_seconds_hi_rw`        | SET_SECONDS_HI is read-write                                       |
+| APB-10  | `test_set_nanoseconds_rw`       | SET_NANOSECONDS is read-write                                      |
+| APB-11  | `test_int_en_rw`                | INT_EN register is read-write                                      |
+| APB-12  | `test_cap_seconds_lo_ro`        | CAP_SECONDS_LO reflects sideband input                             |
+| APB-13  | `test_cap_seconds_hi_ro`        | CAP_SECONDS_HI reflects sideband input                             |
+| APB-14  | `test_cap_nanoseconds_ro`       | CAP_NANOSECONDS reflects sideband input                            |
+| APB-15  | `test_cap_ns_frac_ro`           | CAP_NS_FRAC reflects sideband input                                |
+| APB-16  | `test_alarm_seconds_lo_rw`      | ALARM_SECONDS_LO is read-write                                     |
+| APB-17  | `test_alarm_seconds_hi_rw`      | ALARM_SECONDS_HI is read-write                                     |
+| APB-18  | `test_alarm_nanoseconds_rw`     | ALARM_NANOSECONDS is read-write                                    |
+| APB-19  | `test_alarm_ctrl_rw`            | ALARM_CTRL is read-write                                           |
+| APB-20  | `test_alarm_hit_fires`          | alarm_hit asserts when armed and time matches                      |
+| APB-21  | `test_alarm_auto_disarm`        | Alarm auto-disarms after hit when AUTO_DISARM=1                    |
+| APB-22  | `test_pps_irq_gated`           | pps_irq only asserts when INT_EN[0]=1                              |
+| APB-23  | `test_alarm_irq_gated`         | alarm_irq only asserts when INT_EN[1]=1                            |
+| APB-24  | `test_pps_sticky_clear_on_read` | PPS sticky bit clears on STATUS read                               |
+| APB-25  | `test_reset_clears_all`         | All registers return to default after reset                        |
+
+---
+
+## 3. phc (Integration Tests)
+
+Tests the full PHC module through the APB interface.
+
+| ID      | Test Name                        | Description                                                        |
+|---------|----------------------------------|--------------------------------------------------------------------|
+| TOP-01  | `test_enable_starts_clock`       | Writing EN=1 starts the timestamp counter                          |
+| TOP-02  | `test_time_advances`             | Nanoseconds advance after enabling                                 |
+| TOP-03  | `test_set_and_read_time`         | Set time via registers, capture, and read back                     |
+| TOP-04  | `test_pps_fires_on_rollover`     | PPS output asserts on second boundary                              |
+| TOP-05  | `test_pps_irq_integration`       | PPS IRQ fires when enabled and second rolls over                   |
+| TOP-06  | `test_alarm_integration`         | Alarm fires when clock reaches programmed time                     |
+| TOP-07  | `test_alarm_irq_integration`     | Alarm IRQ fires when enabled and alarm matches                     |
+| TOP-08  | `test_increment_adjustment`      | Changing NS_INCR affects counter rate                              |
+| TOP-09  | `test_fractional_integration`    | Fractional increment produces sub-ns carry over time               |
+| TOP-10  | `test_capture_while_running`     | Capture produces consistent snapshot of running clock              |
+| TOP-11  | `test_disable_stops_clock`       | Writing EN=0 stops counter advancement                             |
+| TOP-12  | `test_reset_during_operation`    | Reset returns all state to defaults while clock was running        |
+
+---
+
+## 4. phc_ahb (AHB Wrapper Tests)
+
+Tests register access through the cmsdk_ahb_to_apb bridge.
+
+| ID      | Test Name                        | Description                                                        |
+|---------|----------------------------------|--------------------------------------------------------------------|
+| AHB-01  | `test_ahb_read_ns_incr_default`  | Read NS_INCR default value via AHB                                 |
+| AHB-02  | `test_ahb_write_read_ns_incr`    | Write then read NS_INCR via AHB                                    |
+| AHB-03  | `test_ahb_enable_clock`          | Enable clock via AHB CTRL write                                    |
+| AHB-04  | `test_ahb_set_capture_read_time` | Full set-capture-read flow via AHB                                 |
+| AHB-05  | `test_ahb_alarm_flow`            | Configure and trigger alarm via AHB                                |
+| AHB-06  | `test_ahb_pps_irq`              | PPS IRQ via AHB register access                                    |

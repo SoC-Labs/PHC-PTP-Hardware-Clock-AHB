@@ -1,0 +1,4 @@
++incdir+${PHC_HOME}/src/rtl
+${PHC_HOME}/src/rtl/phc_clock_core.sv
+${PHC_HOME}/src/rtl/phc_apb_regs.sv
+${PHC_HOME}/src/rtl/phc.sv

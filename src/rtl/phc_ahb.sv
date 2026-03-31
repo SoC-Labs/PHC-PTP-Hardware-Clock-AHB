@@ -1,0 +1,138 @@
+//-----------------------------------------------------------------------------
+// SoCLabs PTP Hardware Clock — AHB Wrapper (PHC_AHB)
+// - Wraps the phc top-level and adds a cmsdk_ahb_to_apb bridge so that
+//   the APB configuration/status registers are accessible via an AHB
+//   slave port.
+//
+// Interfaces:
+//   ahbs_*    — AHB slave for configuration registers (via AHB-to-APB bridge)
+//
+// A joint work commissioned on behalf of SoC Labs, under Arm Academic Access license.
+//
+// Contributors
+//
+// David Mapstone (d.a.mapstone@soton.ac.uk)
+//
+// Copyright 2026, SoC Labs (www.soclabs.org)
+//-----------------------------------------------------------------------------
+
+module PHC_AHB #(
+    parameter SYS_DATA_W = 32,
+    parameter APB_ADDR_W = 12,
+    parameter [7:0] DEFAULT_NS_INCR = 8'd4      // 4 ns for 250 MHz
+)(
+    // --------------------------------------------------------------------------
+    // Clock and Reset
+    // --------------------------------------------------------------------------
+    input  wire                     hclk,
+    input  wire                     hresetn,
+
+    // --------------------------------------------------------------------------
+    // AHB Slave Interface — Configuration registers (via AHB-to-APB bridge)
+    // --------------------------------------------------------------------------
+    input  wire                     ahbs_hsel,
+    input  wire                     ahbs_hready,
+    input  wire               [1:0] ahbs_htrans,
+    input  wire               [2:0] ahbs_hsize,
+    input  wire                     ahbs_hwrite,
+    input  wire    [APB_ADDR_W-1:0] ahbs_haddr,
+    input  wire    [SYS_DATA_W-1:0] ahbs_hwdata,
+    output wire                     ahbs_hreadyout,
+    output wire                     ahbs_hresp,
+    output wire    [SYS_DATA_W-1:0] ahbs_hrdata,
+
+    // --------------------------------------------------------------------------
+    // Interrupt Outputs
+    // --------------------------------------------------------------------------
+    output wire                     pps_irq,
+    output wire                     alarm_irq,
+
+    // --------------------------------------------------------------------------
+    // PPS Output
+    // --------------------------------------------------------------------------
+    output wire                     pps_out
+);
+
+    // --------------------------------------------------------------------------
+    // Internal APB bus wires (bridge → phc APB slave)
+    // --------------------------------------------------------------------------
+    wire [APB_ADDR_W-1:0] apb_paddr;
+    wire                  apb_psel;
+    wire                  apb_penable;
+    wire                  apb_pwrite;
+    wire [SYS_DATA_W-1:0] apb_pwdata;
+    wire [SYS_DATA_W-1:0] apb_prdata;
+    wire                  apb_pready;
+    wire                  apb_pslverr;
+
+    // --------------------------------------------------------------------------
+    // AHB-to-APB Bridge (CMSDK)
+    // --------------------------------------------------------------------------
+    cmsdk_ahb_to_apb #(
+        .ADDRWIDTH      (APB_ADDR_W),
+        .REGISTER_RDATA (1),
+        .REGISTER_WDATA (0)
+    ) u_ahb_to_apb (
+        // AHB Slave side
+        .HCLK      (hclk),
+        .HRESETn   (hresetn),
+        .PCLKEN    (1'b1),
+
+        .HSEL      (ahbs_hsel),
+        .HADDR     (ahbs_haddr),
+        .HTRANS    (ahbs_htrans),
+        .HSIZE     (ahbs_hsize),
+        .HPROT     (4'b0011),
+        .HWRITE    (ahbs_hwrite),
+        .HREADY    (ahbs_hready),
+        .HWDATA    (ahbs_hwdata),
+
+        .HREADYOUT (ahbs_hreadyout),
+        .HRDATA    (ahbs_hrdata),
+        .HRESP     (ahbs_hresp),
+
+        // APB Master side
+        .PADDR     (apb_paddr),
+        .PSEL      (apb_psel),
+        .PENABLE   (apb_penable),
+        .PWRITE    (apb_pwrite),
+        .PSTRB     (),
+        .PPROT     (),
+        .PWDATA    (apb_pwdata),
+        .APBACTIVE (),
+
+        .PRDATA    (apb_prdata),
+        .PREADY    (apb_pready),
+        .PSLVERR   (apb_pslverr)
+    );
+
+    // --------------------------------------------------------------------------
+    // PHC Instance
+    // --------------------------------------------------------------------------
+    phc #(
+        .SYS_DATA_W      (SYS_DATA_W),
+        .APB_ADDR_W      (APB_ADDR_W),
+        .DEFAULT_NS_INCR (DEFAULT_NS_INCR)
+    ) u_phc (
+        .clk             (hclk),
+        .resetn          (hresetn),
+
+        // APB Slave — from bridge
+        .psel            (apb_psel),
+        .penable         (apb_penable),
+        .pwrite          (apb_pwrite),
+        .paddr           (apb_paddr),
+        .pwdata          (apb_pwdata),
+        .prdata          (apb_prdata),
+        .pready          (apb_pready),
+        .pslverr         (apb_pslverr),
+
+        // Interrupts
+        .pps_irq         (pps_irq),
+        .alarm_irq       (alarm_irq),
+
+        // PPS output
+        .pps_out         (pps_out)
+    );
+
+endmodule

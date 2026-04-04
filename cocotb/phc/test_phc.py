@@ -27,6 +27,10 @@ OFF_ALARM_SECONDS_LO = 0x030
 OFF_ALARM_SECONDS_HI = 0x034
 OFF_ALARM_NANOSECONDS = 0x038
 OFF_ALARM_CTRL       = 0x03C
+OFF_HW_CAP_SECONDS_LO  = 0x040
+OFF_HW_CAP_SECONDS_HI  = 0x044
+OFF_HW_CAP_NANOSECONDS = 0x048
+OFF_HW_CAP_NS_FRAC     = 0x04C
 
 NS_PER_SECOND = 999_999_999
 
@@ -40,6 +44,7 @@ async def setup(dut):
     dut.pwrite.value  = 0
     dut.paddr.value   = 0
     dut.pwdata.value  = 0
+    dut.hw_capture.value = 0
 
 
 async def do_reset(dut):
@@ -333,3 +338,107 @@ async def test_top_12_reset_during_operation(dut):
     assert await apb_read(dut, OFF_NS_INCR) == 4
     val = await apb_read(dut, OFF_CTRL)
     assert (val & 1) == 0, "EN should be 0 after reset"
+
+
+@cocotb.test()
+async def test_top_13_hw_capture_integration(dut):
+    """TOP-13: HW capture latches running time into Region 2 registers."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set and enable clock
+    await set_time(dut, 500, 100_000_000)
+    await ClockCycles(dut.clk, 10)
+
+    # Pulse hw_capture
+    dut.hw_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.hw_capture.value = 0
+    await ClockCycles(dut.clk, 2)
+
+    # Read back HW capture registers
+    sec_lo = await apb_read(dut, OFF_HW_CAP_SECONDS_LO)
+    sec_hi = await apb_read(dut, OFF_HW_CAP_SECONDS_HI)
+    ns     = await apb_read(dut, OFF_HW_CAP_NANOSECONDS)
+
+    sec = (sec_hi << 32) | sec_lo
+    assert sec == 500, f"Expected HW cap sec=500, got {sec}"
+    assert 100_000_000 <= ns <= 100_001_000, f"Expected HW cap ns ~100000000, got {ns}"
+
+
+@cocotb.test()
+async def test_top_14_hw_capture_independent_of_sw_capture(dut):
+    """TOP-14: HW and SW captures are independent through APB registers."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await set_time(dut, 10, 200_000_000)
+    await ClockCycles(dut.clk, 5)
+
+    # SW capture
+    sw_sec, sw_ns = await capture_time(dut)
+
+    # Advance clock
+    await ClockCycles(dut.clk, 30)
+
+    # HW capture
+    dut.hw_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.hw_capture.value = 0
+    await ClockCycles(dut.clk, 2)
+
+    hw_ns = await apb_read(dut, OFF_HW_CAP_NANOSECONDS)
+
+    # HW capture should be later than SW capture
+    assert hw_ns > sw_ns, f"HW cap ns ({hw_ns}) should be later than SW cap ns ({sw_ns})"
+
+    # SW capture values should be unchanged
+    sec_lo = await apb_read(dut, OFF_CAP_SECONDS_LO)
+    ns     = await apb_read(dut, OFF_CAP_NANOSECONDS)
+    assert ns == sw_ns, f"SW cap ns should be unchanged: expected {sw_ns}, got {ns}"
+
+
+@cocotb.test()
+async def test_top_15_hw_capture_sub_ns_frac(dut):
+    """TOP-15: HW capture includes sub-nanosecond fractional value."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Use fractional increment to build up sub_ns
+    await apb_write(dut, OFF_NS_INCR, 0)
+    await apb_write(dut, OFF_NS_INCR_FRAC, 0x4000_0000)
+    await enable_clock(dut)
+    await ClockCycles(dut.clk, 10)
+
+    # HW capture
+    dut.hw_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.hw_capture.value = 0
+    await ClockCycles(dut.clk, 2)
+
+    frac = await apb_read(dut, OFF_HW_CAP_NS_FRAC)
+    assert frac != 0, f"HW cap sub-ns frac should be non-zero, got {frac}"
+
+
+@cocotb.test()
+async def test_top_16_hw_capture_holds_until_next_pulse(dut):
+    """TOP-16: HW capture registers hold until next hw_capture pulse."""
+    await setup(dut)
+    await do_reset(dut)
+
+    await set_time(dut, 1, 0)
+    await ClockCycles(dut.clk, 5)
+
+    # First HW capture
+    dut.hw_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.hw_capture.value = 0
+    await ClockCycles(dut.clk, 2)
+
+    ns1 = await apb_read(dut, OFF_HW_CAP_NANOSECONDS)
+
+    # Run clock for a while without pulsing hw_capture
+    await ClockCycles(dut.clk, 50)
+
+    ns2 = await apb_read(dut, OFF_HW_CAP_NANOSECONDS)
+    assert ns2 == ns1, f"HW cap should hold: expected {ns1}, got {ns2}"

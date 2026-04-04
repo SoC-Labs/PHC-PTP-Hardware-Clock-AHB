@@ -19,6 +19,7 @@ async def setup(dut):
     dut.enable.value         = 0
     dut.set_time.value       = 0
     dut.capture.value        = 0
+    dut.hw_capture.value     = 0
     dut.ns_incr.value        = 4  # 4 ns per cycle (250 MHz)
     dut.ns_incr_frac.value   = 0
     dut.set_seconds.value    = 0
@@ -47,6 +48,9 @@ async def test_clk_01_reset_values(dut):
     assert int(dut.sub_nanoseconds.value) == 0
     assert int(dut.cap_seconds.value) == 0
     assert int(dut.cap_nanoseconds.value) == 0
+    assert int(dut.hw_cap_seconds.value) == 0
+    assert int(dut.hw_cap_nanoseconds.value) == 0
+    assert int(dut.hw_cap_sub_nanoseconds.value) == 0
     assert int(dut.pps.value) == 0
 
 
@@ -301,3 +305,128 @@ async def test_clk_12_increment_change(dut):
 
     # Should have advanced by ~50 ns (5 cycles * 10 ns)
     assert delta >= 40, f"Expected delta >= 40 after increment change, got {delta}"
+
+
+@cocotb.test()
+async def test_clk_13_hw_capture_snapshot(dut):
+    """CLK-13: hw_capture pulse latches current time into hw capture registers."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set a known time
+    dut.set_seconds.value     = 99
+    dut.set_nanoseconds.value = 777_000_000
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    # Hardware capture
+    dut.hw_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.hw_capture.value = 0
+    await RisingEdge(dut.clk)
+
+    assert int(dut.hw_cap_seconds.value) == 99
+    assert int(dut.hw_cap_nanoseconds.value) == 777_000_000
+
+
+@cocotb.test()
+async def test_clk_14_hw_capture_holds(dut):
+    """CLK-14: HW-captured time does not change until next hw_capture pulse."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.set_seconds.value = 20
+    dut.set_nanoseconds.value = 200
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    # Hardware capture
+    dut.hw_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.hw_capture.value = 0
+    await RisingEdge(dut.clk)
+
+    hw_sec = int(dut.hw_cap_seconds.value)
+    hw_ns  = int(dut.hw_cap_nanoseconds.value)
+
+    # Enable and run clock — hw capture values should be unchanged
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 20)
+
+    assert int(dut.hw_cap_seconds.value) == hw_sec
+    assert int(dut.hw_cap_nanoseconds.value) == hw_ns
+
+
+@cocotb.test()
+async def test_clk_15_hw_capture_independent_of_sw_capture(dut):
+    """CLK-15: HW capture and SW capture are independent registers."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set time and enable
+    dut.set_seconds.value = 10
+    dut.set_nanoseconds.value = 100_000_000
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    # SW capture at this time
+    dut.capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.capture.value = 0
+    await RisingEdge(dut.clk)
+
+    sw_sec = int(dut.cap_seconds.value)
+    sw_ns  = int(dut.cap_nanoseconds.value)
+
+    # Advance the clock
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 20)
+
+    # HW capture at a later time
+    dut.hw_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.hw_capture.value = 0
+    await RisingEdge(dut.clk)
+
+    hw_sec = int(dut.hw_cap_seconds.value)
+    hw_ns  = int(dut.hw_cap_nanoseconds.value)
+
+    # SW capture should still hold the old values
+    assert int(dut.cap_seconds.value) == sw_sec
+    assert int(dut.cap_nanoseconds.value) == sw_ns
+
+    # HW capture should have the newer time
+    if hw_sec == sw_sec:
+        assert hw_ns > sw_ns, "HW capture should be later than SW capture"
+    else:
+        assert hw_sec > sw_sec
+
+
+@cocotb.test()
+async def test_clk_16_hw_capture_sub_nanoseconds(dut):
+    """CLK-16: HW capture latches sub-nanosecond accumulator."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Run with fractional to build up sub_ns
+    dut.ns_incr_frac.value = 0x3000_0000
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 5)
+
+    # HW capture
+    dut.hw_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.hw_capture.value = 0
+    await RisingEdge(dut.clk)
+
+    hw_sub_ns = int(dut.hw_cap_sub_nanoseconds.value)
+    assert hw_sub_ns != 0, "HW capture should latch non-zero sub_nanoseconds"

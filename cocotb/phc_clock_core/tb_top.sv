@@ -9,6 +9,7 @@ module tb_top #(
     input  logic                    enable,
     input  logic                    set_time,
     input  logic                    capture,
+    input  logic                    hw_capture,
 
     // Increment configuration
     input  logic              [7:0] ns_incr,
@@ -28,6 +29,11 @@ module tb_top #(
     output logic             [29:0] cap_nanoseconds,
     output logic [SYS_DATA_W-1:0]   cap_sub_nanoseconds,
 
+    // Hardware-captured time outputs
+    output logic             [47:0] hw_cap_seconds,
+    output logic             [29:0] hw_cap_nanoseconds,
+    output logic [SYS_DATA_W-1:0]   hw_cap_sub_nanoseconds,
+
     // PPS output
     output logic                    pps
 );
@@ -40,6 +46,7 @@ module tb_top #(
         .enable             (enable),
         .set_time           (set_time),
         .capture            (capture),
+        .hw_capture         (hw_capture),
         .ns_incr            (ns_incr),
         .ns_incr_frac       (ns_incr_frac),
         .set_seconds        (set_seconds),
@@ -50,6 +57,9 @@ module tb_top #(
         .cap_seconds        (cap_seconds),
         .cap_nanoseconds    (cap_nanoseconds),
         .cap_sub_nanoseconds(cap_sub_nanoseconds),
+        .hw_cap_seconds        (hw_cap_seconds),
+        .hw_cap_nanoseconds    (hw_cap_nanoseconds),
+        .hw_cap_sub_nanoseconds(hw_cap_sub_nanoseconds),
         .pps                (pps)
     );
 

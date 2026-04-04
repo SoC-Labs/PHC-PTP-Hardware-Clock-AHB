@@ -56,6 +56,11 @@ module test_top;
   // DUT instantiation
   // ---------------------------------------------------------------
 
+  // DUT inputs
+  logic       dut_hw_capture;
+
+  initial dut_hw_capture = 1'b0;
+
   // DUT outputs
   wire        dut_pps_irq;
   wire        dut_alarm_irq;
@@ -78,6 +83,9 @@ module test_top;
     .prdata          (apb_if.prdata),
     .pready          (apb_if.pready),
     .pslverr         (apb_if.pslverr),
+
+    // Hardware capture
+    .hw_capture      (dut_hw_capture),
 
     // Interrupts
     .pps_irq         (dut_pps_irq),

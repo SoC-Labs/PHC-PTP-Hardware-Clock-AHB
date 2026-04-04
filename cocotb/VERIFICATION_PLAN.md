@@ -32,6 +32,10 @@ Tests the timestamp counter in isolation with direct signal driving.
 | CLK-10  | `test_capture_holds`             | Captured time does not change until next capture pulse             |
 | CLK-11  | `test_fractional_increment`      | Sub-nanosecond accumulator carries into nanoseconds                |
 | CLK-12  | `test_increment_change`          | Changing `ns_incr` mid-operation takes effect immediately          |
+| CLK-13  | `test_hw_capture_snapshot`       | `hw_capture` pulse latches current time into hw capture registers  |
+| CLK-14  | `test_hw_capture_holds`          | HW-captured time does not change until next `hw_capture` pulse     |
+| CLK-15  | `test_hw_capture_independent_of_sw_capture` | HW capture and SW capture are independent registers     |
+| CLK-16  | `test_hw_capture_sub_nanoseconds`| HW capture latches sub-nanosecond accumulator                      |
 
 ---
 
@@ -66,6 +70,11 @@ Tests the APB register block in isolation with sideband inputs driven directly.
 | APB-23  | `test_alarm_irq_gated`         | alarm_irq only asserts when INT_EN[1]=1                            |
 | APB-24  | `test_pps_sticky_clear_on_read` | PPS sticky bit clears on STATUS read                               |
 | APB-25  | `test_reset_clears_all`         | All registers return to default after reset                        |
+| APB-26  | `test_hw_cap_seconds_lo_ro`     | HW_CAP_SECONDS_LO reflects sideband input                         |
+| APB-27  | `test_hw_cap_seconds_hi_ro`     | HW_CAP_SECONDS_HI reflects sideband input                         |
+| APB-28  | `test_hw_cap_nanoseconds_ro`    | HW_CAP_NANOSECONDS reflects sideband input                        |
+| APB-29  | `test_hw_cap_ns_frac_ro`        | HW_CAP_NS_FRAC reflects sideband input                            |
+| APB-30  | `test_hw_cap_regs_read_only`    | HW capture registers are read-only (writes have no effect)         |
 
 ---
 
@@ -87,6 +96,10 @@ Tests the full PHC module through the APB interface.
 | TOP-10  | `test_capture_while_running`     | Capture produces consistent snapshot of running clock              |
 | TOP-11  | `test_disable_stops_clock`       | Writing EN=0 stops counter advancement                             |
 | TOP-12  | `test_reset_during_operation`    | Reset returns all state to defaults while clock was running        |
+| TOP-13  | `test_hw_capture_integration`    | HW capture latches running time into Region 2 registers            |
+| TOP-14  | `test_hw_capture_independent_of_sw_capture` | HW and SW captures are independent through APB registers |
+| TOP-15  | `test_hw_capture_sub_ns_frac`    | HW capture includes sub-nanosecond fractional value                |
+| TOP-16  | `test_hw_capture_holds_until_next_pulse` | HW capture registers hold until next hw_capture pulse     |
 
 ---
 
@@ -102,3 +115,6 @@ Tests register access through the cmsdk_ahb_to_apb bridge.
 | AHB-04  | `test_ahb_set_capture_read_time` | Full set-capture-read flow via AHB                                 |
 | AHB-05  | `test_ahb_alarm_flow`            | Configure and trigger alarm via AHB                                |
 | AHB-06  | `test_ahb_pps_irq`              | PPS IRQ via AHB register access                                    |
+| AHB-07  | `test_ahb_hw_capture_flow`       | HW capture latches time readable via AHB Region 2                  |
+| AHB-08  | `test_ahb_hw_capture_independent`| HW and SW captures are independent via AHB                         |
+| AHB-09  | `test_ahb_hw_capture_sub_ns`     | HW capture sub-nanosecond fractional register via AHB              |

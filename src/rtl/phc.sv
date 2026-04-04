@@ -45,6 +45,11 @@ module phc #(
     output wire                     alarm_irq,
 
     // --------------------------------------------------------------------------
+    // Hardware Capture Input (from external source, e.g. TideLink PTP)
+    // --------------------------------------------------------------------------
+    input  wire                     hw_capture,
+
+    // --------------------------------------------------------------------------
     // PPS Output (directly from clock core)
     // --------------------------------------------------------------------------
     output wire                     pps_out
@@ -73,6 +78,11 @@ module phc #(
     logic            [29:0] cap_nanoseconds;
     logic [SYS_DATA_W-1:0]  cap_sub_nanoseconds;
 
+    // Hardware-captured time (clock core → APB regs)
+    logic            [47:0] hw_cap_seconds;
+    logic            [29:0] hw_cap_nanoseconds;
+    logic [SYS_DATA_W-1:0]  hw_cap_sub_nanoseconds;
+
     // PPS (clock core → APB regs and output)
     logic                   pps;
 
@@ -94,6 +104,7 @@ module phc #(
         .enable             (ctrl_enable),
         .set_time           (ctrl_set_time),
         .capture            (ctrl_capture),
+        .hw_capture         (hw_capture),
 
         // Increment configuration
         .ns_incr            (ns_incr),
@@ -112,6 +123,11 @@ module phc #(
         .cap_seconds        (cap_seconds),
         .cap_nanoseconds    (cap_nanoseconds),
         .cap_sub_nanoseconds(cap_sub_nanoseconds),
+
+        // Hardware-captured time
+        .hw_cap_seconds        (hw_cap_seconds),
+        .hw_cap_nanoseconds    (hw_cap_nanoseconds),
+        .hw_cap_sub_nanoseconds(hw_cap_sub_nanoseconds),
 
         // PPS
         .pps                (pps)
@@ -138,6 +154,9 @@ module phc #(
         .pready             (pready),
         .pslverr            (pslverr),
 
+        // Hardware capture input
+        .hw_capture         (hw_capture),
+
         // Control outputs → clock core
         .ctrl_enable        (ctrl_enable),
         .ctrl_set_time      (ctrl_set_time),
@@ -156,6 +175,11 @@ module phc #(
         .cap_seconds        (cap_seconds),
         .cap_nanoseconds    (cap_nanoseconds),
         .cap_sub_nanoseconds(cap_sub_nanoseconds),
+
+        // Hardware-captured time ← clock core
+        .hw_cap_seconds        (hw_cap_seconds),
+        .hw_cap_nanoseconds    (hw_cap_nanoseconds),
+        .hw_cap_sub_nanoseconds(hw_cap_sub_nanoseconds),
 
         // PPS ← clock core
         .pps                (pps),

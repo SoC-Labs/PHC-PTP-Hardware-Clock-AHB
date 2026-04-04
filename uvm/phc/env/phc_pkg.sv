@@ -35,6 +35,12 @@ package phc_pkg;
   parameter REG_ALARM_NANOSECONDS = 12'h038;
   parameter REG_ALARM_CTRL       = 12'h03C;
 
+  // Region 2: Hardware Capture Registers
+  parameter REG_HW_CAP_SECONDS_LO   = 12'h040;
+  parameter REG_HW_CAP_SECONDS_HI   = 12'h044;
+  parameter REG_HW_CAP_NANOSECONDS  = 12'h048;
+  parameter REG_HW_CAP_NS_FRAC      = 12'h04C;
+
   // CTRL register bit positions
   parameter CTRL_EN       = 0;
   parameter CTRL_SET_TIME = 1;
@@ -80,6 +86,7 @@ package phc_pkg;
   `include "phc_init_sequence.sv"
   `include "phc_set_time_sequence.sv"
   `include "phc_capture_time_sequence.sv"
+  `include "phc_hw_capture_read_sequence.sv"
 
   // ---------------------------------------------------------------
   // Tests
@@ -88,6 +95,7 @@ package phc_pkg;
   `include "phc_register_test.sv"
   `include "phc_clock_test.sv"
   `include "phc_alarm_test.sv"
+  `include "phc_hw_capture_test.sv"
 
 endpackage
 

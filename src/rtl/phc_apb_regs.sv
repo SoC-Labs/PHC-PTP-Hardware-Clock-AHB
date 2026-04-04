@@ -33,6 +33,9 @@ module phc_apb_regs #(
     output logic                    pready,
     output logic                    pslverr,
 
+    // Hardware capture input (directly from external source, e.g. TideLink PTP)
+    input  logic                    hw_capture,
+
     // Clock core control outputs
     output logic                    ctrl_enable,
     output logic                    ctrl_set_time,   // Self-clearing pulse
@@ -55,6 +58,11 @@ module phc_apb_regs #(
     input  logic             [47:0] cap_seconds,
     input  logic             [29:0] cap_nanoseconds,
     input  logic [SYS_DATA_W-1:0]   cap_sub_nanoseconds,
+
+    // Hardware-captured time inputs (from clock core, hw_capture bank)
+    input  logic             [47:0] hw_cap_seconds,
+    input  logic             [29:0] hw_cap_nanoseconds,
+    input  logic [SYS_DATA_W-1:0]   hw_cap_sub_nanoseconds,
 
     // PPS input (from clock core)
     input  logic                    pps,
@@ -89,10 +97,16 @@ module phc_apb_regs #(
     //   0x034: ALARM_SECONDS_HI (RW) - Alarm seconds [47:32]
     //   0x038: ALARM_NANOSECONDS(RW) - Alarm nanoseconds [29:0]
     //   0x03C: ALARM_CTRL       (RW) - [0]=ARM, [1]=AUTO_DISARM
+    //
+    // Region 2 (paddr[6:5]=10): Hardware Capture Registers
+    //   0x040: HW_CAP_SECONDS_LO   (RO) - HW-captured seconds [31:0]
+    //   0x044: HW_CAP_SECONDS_HI   (RO) - HW-captured seconds [47:32]
+    //   0x048: HW_CAP_NANOSECONDS  (RO) - HW-captured nanoseconds [29:0]
+    //   0x04C: HW_CAP_NS_FRAC      (RO) - HW-captured sub-nanoseconds [31:0]
     // -------------------------------------------------------------------------
 
     // APB decode
-    wire apb_region = paddr[5];
+    wire [1:0] apb_region = paddr[6:5];
     wire apb_write  = psel && penable && pwrite;
     wire apb_read   = psel && penable && !pwrite;
 
@@ -117,7 +131,7 @@ module phc_apb_regs #(
             ctrl_set_time_r <= 1'b0;
             ctrl_capture_r  <= 1'b0;
 
-            if (apb_write && !apb_region && paddr[4:2] == 3'h0) begin
+            if (apb_write && (apb_region == 2'b00) && paddr[4:2] == 3'h0) begin
                 ctrl_enable_r <= pwdata[0];
                 if (pwdata[1]) ctrl_set_time_r <= 1'b1;
                 if (pwdata[2]) ctrl_capture_r  <= 1'b1;
@@ -137,7 +151,7 @@ module phc_apb_regs #(
         if (!resetn) begin
             ns_incr_r      <= DEFAULT_NS_INCR;
             ns_incr_frac_r <= {SYS_DATA_W{1'b0}};
-        end else if (apb_write && !apb_region) begin
+        end else if (apb_write && (apb_region == 2'b00)) begin
             case (paddr[4:2])
                 3'h2: ns_incr_r      <= pwdata[7:0];
                 3'h3: ns_incr_frac_r <= pwdata;
@@ -159,7 +173,7 @@ module phc_apb_regs #(
             set_seconds_lo_r  <= {SYS_DATA_W{1'b0}};
             set_seconds_hi_r  <= 16'b0;
             set_nanoseconds_r <= 30'b0;
-        end else if (apb_write && !apb_region) begin
+        end else if (apb_write && (apb_region == 2'b00)) begin
             case (paddr[4:2])
                 3'h4: set_seconds_lo_r  <= pwdata;
                 3'h5: set_seconds_hi_r  <= pwdata[15:0];
@@ -177,7 +191,7 @@ module phc_apb_regs #(
         if (!resetn) begin
             int_en_pps   <= 1'b0;
             int_en_alarm <= 1'b0;
-        end else if (apb_write && !apb_region && paddr[4:2] == 3'h7) begin
+        end else if (apb_write && (apb_region == 2'b00) && paddr[4:2] == 3'h7) begin
             int_en_pps   <= pwdata[0];
             int_en_alarm <= pwdata[1];
         end
@@ -203,7 +217,7 @@ module phc_apb_regs #(
             if (alarm_hit && alarm_auto_disarm_r)
                 alarm_arm_r <= 1'b0;
 
-            if (apb_write && apb_region) begin
+            if (apb_write && (apb_region == 2'b01)) begin
                 case (paddr[4:2])
                     3'h4: alarm_seconds_lo_r  <= pwdata;
                     3'h5: alarm_seconds_hi_r  <= pwdata[15:0];
@@ -235,7 +249,7 @@ module phc_apb_regs #(
             pps_sticky <= 1'b0;
         end else if (pps) begin
             pps_sticky <= 1'b1;
-        end else if (apb_read && !apb_region && paddr[4:2] == 3'h1) begin
+        end else if (apb_read && paddr[6:5] == 2'b00 && paddr[4:2] == 3'h1) begin
             // Clear on read of STATUS register
             pps_sticky <= 1'b0;
         end
@@ -250,31 +264,44 @@ module phc_apb_regs #(
 
     always_comb begin
         prdata = '0;
-        if (apb_region) begin
-            case (paddr[4:2])
-                3'h0:    prdata = cap_seconds[31:0];
-                3'h1:    prdata = {{(SYS_DATA_W-16){1'b0}}, cap_seconds[47:32]};
-                3'h2:    prdata = {{(SYS_DATA_W-30){1'b0}}, cap_nanoseconds};
-                3'h3:    prdata = cap_sub_nanoseconds;
-                3'h4:    prdata = alarm_seconds_lo_r;
-                3'h5:    prdata = {{(SYS_DATA_W-16){1'b0}}, alarm_seconds_hi_r};
-                3'h6:    prdata = {{(SYS_DATA_W-30){1'b0}}, alarm_nanoseconds_r};
-                3'h7:    prdata = {{(SYS_DATA_W-2){1'b0}}, alarm_auto_disarm_r, alarm_arm_r};
-                default: ;
-            endcase
-        end else begin
-            case (paddr[4:2])
-                3'h0:    prdata = {{(SYS_DATA_W-3){1'b0}}, 1'b0, 1'b0, ctrl_enable_r};
-                3'h1:    prdata = {{(SYS_DATA_W-3){1'b0}}, alarm_hit, pps_sticky, ctrl_enable_r};
-                3'h2:    prdata = {{(SYS_DATA_W-8){1'b0}}, ns_incr_r};
-                3'h3:    prdata = ns_incr_frac_r;
-                3'h4:    prdata = set_seconds_lo_r;
-                3'h5:    prdata = {{(SYS_DATA_W-16){1'b0}}, set_seconds_hi_r};
-                3'h6:    prdata = {{(SYS_DATA_W-30){1'b0}}, set_nanoseconds_r};
-                3'h7:    prdata = {{(SYS_DATA_W-2){1'b0}}, int_en_alarm, int_en_pps};
-                default: ;
-            endcase
-        end
+        case (apb_region)
+            2'b00: begin // Region 0: Configuration
+                case (paddr[4:2])
+                    3'h0:    prdata = {{(SYS_DATA_W-3){1'b0}}, 1'b0, 1'b0, ctrl_enable_r};
+                    3'h1:    prdata = {{(SYS_DATA_W-3){1'b0}}, alarm_hit, pps_sticky, ctrl_enable_r};
+                    3'h2:    prdata = {{(SYS_DATA_W-8){1'b0}}, ns_incr_r};
+                    3'h3:    prdata = ns_incr_frac_r;
+                    3'h4:    prdata = set_seconds_lo_r;
+                    3'h5:    prdata = {{(SYS_DATA_W-16){1'b0}}, set_seconds_hi_r};
+                    3'h6:    prdata = {{(SYS_DATA_W-30){1'b0}}, set_nanoseconds_r};
+                    3'h7:    prdata = {{(SYS_DATA_W-2){1'b0}}, int_en_alarm, int_en_pps};
+                    default: ;
+                endcase
+            end
+            2'b01: begin // Region 1: Software Capture and Alarm
+                case (paddr[4:2])
+                    3'h0:    prdata = cap_seconds[31:0];
+                    3'h1:    prdata = {{(SYS_DATA_W-16){1'b0}}, cap_seconds[47:32]};
+                    3'h2:    prdata = {{(SYS_DATA_W-30){1'b0}}, cap_nanoseconds};
+                    3'h3:    prdata = cap_sub_nanoseconds;
+                    3'h4:    prdata = alarm_seconds_lo_r;
+                    3'h5:    prdata = {{(SYS_DATA_W-16){1'b0}}, alarm_seconds_hi_r};
+                    3'h6:    prdata = {{(SYS_DATA_W-30){1'b0}}, alarm_nanoseconds_r};
+                    3'h7:    prdata = {{(SYS_DATA_W-2){1'b0}}, alarm_auto_disarm_r, alarm_arm_r};
+                    default: ;
+                endcase
+            end
+            2'b10: begin // Region 2: Hardware Capture Registers
+                case (paddr[4:2])
+                    3'h0:    prdata = hw_cap_seconds[31:0];
+                    3'h1:    prdata = {{(SYS_DATA_W-16){1'b0}}, hw_cap_seconds[47:32]};
+                    3'h2:    prdata = {{(SYS_DATA_W-30){1'b0}}, hw_cap_nanoseconds};
+                    3'h3:    prdata = hw_cap_sub_nanoseconds;
+                    default: ;
+                endcase
+            end
+            default: ;
+        endcase
     end
 
     assign pready  = 1'b1;

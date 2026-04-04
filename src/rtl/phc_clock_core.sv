@@ -28,6 +28,7 @@ module phc_clock_core #(
     input  logic                    enable,
     input  logic                    set_time,       // Pulse: load set values into counters
     input  logic                    capture,        // Pulse: latch current time into capture regs
+    input  logic                    hw_capture,     // Pulse: latch current time into hw capture regs
 
     // Increment configuration (per clock cycle)
     input  logic              [7:0] ns_incr,        // Integer nanosecond increment (default: 4 for 250 MHz)
@@ -46,6 +47,11 @@ module phc_clock_core #(
     output logic             [47:0] cap_seconds,
     output logic             [29:0] cap_nanoseconds,
     output logic [SYS_DATA_W-1:0]   cap_sub_nanoseconds,
+
+    // Hardware-captured time outputs (latched on hw_capture pulse)
+    output logic             [47:0] hw_cap_seconds,
+    output logic             [29:0] hw_cap_nanoseconds,
+    output logic [SYS_DATA_W-1:0]   hw_cap_sub_nanoseconds,
 
     // Pulse-per-second output (one cycle pulse on second rollover)
     output logic                    pps
@@ -102,7 +108,7 @@ module phc_clock_core #(
     end
 
     // -------------------------------------------------------------------------
-    // Time capture registers (atomic snapshot)
+    // Time capture registers (atomic snapshot, software-triggered)
     // -------------------------------------------------------------------------
     always_ff @(posedge clk or negedge resetn) begin
         if (!resetn) begin
@@ -113,6 +119,22 @@ module phc_clock_core #(
             cap_seconds         <= seconds;
             cap_nanoseconds     <= nanoseconds;
             cap_sub_nanoseconds <= sub_nanoseconds;
+        end
+    end
+
+    // -------------------------------------------------------------------------
+    // Hardware capture registers (atomic snapshot, hardware-triggered)
+    // Independent of the software capture registers above.
+    // -------------------------------------------------------------------------
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            hw_cap_seconds         <= 48'b0;
+            hw_cap_nanoseconds     <= 30'b0;
+            hw_cap_sub_nanoseconds <= {SYS_DATA_W{1'b0}};
+        end else if (hw_capture) begin
+            hw_cap_seconds         <= seconds;
+            hw_cap_nanoseconds     <= nanoseconds;
+            hw_cap_sub_nanoseconds <= sub_nanoseconds;
         end
     end
 

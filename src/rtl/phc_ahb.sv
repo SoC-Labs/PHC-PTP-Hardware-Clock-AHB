@@ -42,6 +42,11 @@ module PHC_AHB #(
     output wire    [SYS_DATA_W-1:0] ahbs_hrdata,
 
     // --------------------------------------------------------------------------
+    // Hardware Capture Input (from external source, e.g. TideLink PTP)
+    // --------------------------------------------------------------------------
+    input  wire                     hw_capture,
+
+    // --------------------------------------------------------------------------
     // Interrupt Outputs
     // --------------------------------------------------------------------------
     output wire                     pps_irq,
@@ -126,6 +131,9 @@ module PHC_AHB #(
         .prdata          (apb_prdata),
         .pready          (apb_pready),
         .pslverr         (apb_pslverr),
+
+        // Hardware capture
+        .hw_capture      (hw_capture),
 
         // Interrupts
         .pps_irq         (pps_irq),

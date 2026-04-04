@@ -18,6 +18,9 @@ module tb_top #(
     output logic                    ahbs_hresp,
     output logic   [SYS_DATA_W-1:0] ahbs_hrdata,
 
+    // Hardware capture input
+    input  logic                    hw_capture,
+
     // Interrupt outputs
     output logic                    pps_irq,
     output logic                    alarm_irq,
@@ -49,6 +52,9 @@ module tb_top #(
         .ahbs_hreadyout      (ahbs_hreadyout),
         .ahbs_hresp          (ahbs_hresp),
         .ahbs_hrdata         (ahbs_hrdata),
+
+        // Hardware capture
+        .hw_capture          (hw_capture),
 
         // Interrupts
         .pps_irq             (pps_irq),

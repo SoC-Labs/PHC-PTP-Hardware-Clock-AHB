@@ -17,6 +17,9 @@ module tb_top #(
     output logic                    pready,
     output logic                    pslverr,
 
+    // Hardware capture input
+    input  logic                    hw_capture,
+
     // IRQ outputs
     output logic                    pps_irq,
     output logic                    alarm_irq,
@@ -40,6 +43,7 @@ module tb_top #(
         .prdata          (prdata),
         .pready          (pready),
         .pslverr         (pslverr),
+        .hw_capture      (hw_capture),
         .pps_irq         (pps_irq),
         .alarm_irq       (alarm_irq),
         .pps_out         (pps_out)

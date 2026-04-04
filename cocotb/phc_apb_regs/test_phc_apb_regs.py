@@ -30,6 +30,12 @@ OFF_ALARM_SECONDS_HI = 0x034
 OFF_ALARM_NANOSECONDS = 0x038
 OFF_ALARM_CTRL       = 0x03C
 
+# Register offsets — Region 2
+OFF_HW_CAP_SECONDS_LO   = 0x040
+OFF_HW_CAP_SECONDS_HI   = 0x044
+OFF_HW_CAP_NANOSECONDS  = 0x048
+OFF_HW_CAP_NS_FRAC      = 0x04C
+
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -46,6 +52,10 @@ async def setup(dut):
     dut.cap_seconds.value       = 0
     dut.cap_nanoseconds.value   = 0
     dut.cap_sub_nanoseconds.value = 0
+    dut.hw_capture.value          = 0
+    dut.hw_cap_seconds.value      = 0
+    dut.hw_cap_nanoseconds.value  = 0
+    dut.hw_cap_sub_nanoseconds.value = 0
     dut.pps.value               = 0
 
 
@@ -442,3 +452,87 @@ async def test_apb_25_reset_clears_all(dut):
     assert await apb_read(dut, OFF_INT_EN) == 0
     val = await apb_read(dut, OFF_CTRL)
     assert (val & 1) == 0
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Region 2 Tests — Hardware Capture Registers
+# ══════════════════════════════════════════════════════════════════════════════
+
+@cocotb.test()
+async def test_apb_26_hw_cap_seconds_lo_ro(dut):
+    """APB-26: HW_CAP_SECONDS_LO reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.hw_cap_seconds.value = 0x0000_ABCD_1234
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_HW_CAP_SECONDS_LO)
+    assert val == 0xABCD_1234, f"Expected 0xABCD1234, got 0x{val:08X}"
+
+
+@cocotb.test()
+async def test_apb_27_hw_cap_seconds_hi_ro(dut):
+    """APB-27: HW_CAP_SECONDS_HI reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.hw_cap_seconds.value = 0x0000_BEEF_0000_0000
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_HW_CAP_SECONDS_HI)
+    assert val == 0xBEEF, f"Expected 0xBEEF, got 0x{val:04X}"
+
+
+@cocotb.test()
+async def test_apb_28_hw_cap_nanoseconds_ro(dut):
+    """APB-28: HW_CAP_NANOSECONDS reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.hw_cap_nanoseconds.value = 456_789_012
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_HW_CAP_NANOSECONDS)
+    assert val == 456_789_012
+
+
+@cocotb.test()
+async def test_apb_29_hw_cap_ns_frac_ro(dut):
+    """APB-29: HW_CAP_NS_FRAC reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.hw_cap_sub_nanoseconds.value = 0x1234_5678
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_HW_CAP_NS_FRAC)
+    assert val == 0x1234_5678
+
+
+@cocotb.test()
+async def test_apb_30_hw_cap_regs_read_only(dut):
+    """APB-30: HW capture registers are read-only (writes have no effect)."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.hw_cap_seconds.value = 42
+    dut.hw_cap_nanoseconds.value = 100
+    dut.hw_cap_sub_nanoseconds.value = 200
+    await ClockCycles(dut.clk, 1)
+
+    # Attempt to write to each HW capture register
+    await apb_write(dut, OFF_HW_CAP_SECONDS_LO, 0xFFFF_FFFF)
+    await apb_write(dut, OFF_HW_CAP_SECONDS_HI, 0xFFFF)
+    await apb_write(dut, OFF_HW_CAP_NANOSECONDS, 999_999_999)
+    await apb_write(dut, OFF_HW_CAP_NS_FRAC, 0xFFFF_FFFF)
+
+    # Values should still reflect sideband inputs, not written data
+    val = await apb_read(dut, OFF_HW_CAP_SECONDS_LO)
+    assert val == 42, f"HW_CAP_SECONDS_LO should be read-only, got 0x{val:08X}"
+
+    val = await apb_read(dut, OFF_HW_CAP_NANOSECONDS)
+    assert val == 100
+
+    val = await apb_read(dut, OFF_HW_CAP_NS_FRAC)
+    assert val == 200

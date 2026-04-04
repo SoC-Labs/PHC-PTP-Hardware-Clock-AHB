@@ -17,6 +17,9 @@ module tb_top #(
     output logic                    pready,
     output logic                    pslverr,
 
+    // Hardware capture input
+    input  logic                    hw_capture,
+
     // Clock core sideband stimulus
     input  logic             [47:0] seconds,
     input  logic             [29:0] nanoseconds,
@@ -24,6 +27,9 @@ module tb_top #(
     input  logic             [47:0] cap_seconds,
     input  logic             [29:0] cap_nanoseconds,
     input  logic [SYS_DATA_W-1:0]   cap_sub_nanoseconds,
+    input  logic             [47:0] hw_cap_seconds,
+    input  logic             [29:0] hw_cap_nanoseconds,
+    input  logic [SYS_DATA_W-1:0]   hw_cap_sub_nanoseconds,
     input  logic                    pps,
 
     // Outputs
@@ -54,6 +60,7 @@ module tb_top #(
         .prdata             (prdata),
         .pready             (pready),
         .pslverr            (pslverr),
+        .hw_capture         (hw_capture),
         .ctrl_enable        (ctrl_enable),
         .ctrl_set_time      (ctrl_set_time),
         .ctrl_capture       (ctrl_capture),
@@ -67,6 +74,9 @@ module tb_top #(
         .cap_seconds        (cap_seconds),
         .cap_nanoseconds    (cap_nanoseconds),
         .cap_sub_nanoseconds(cap_sub_nanoseconds),
+        .hw_cap_seconds        (hw_cap_seconds),
+        .hw_cap_nanoseconds    (hw_cap_nanoseconds),
+        .hw_cap_sub_nanoseconds(hw_cap_sub_nanoseconds),
         .pps                (pps),
         .alarm_hit          (alarm_hit),
         .pps_irq            (pps_irq),

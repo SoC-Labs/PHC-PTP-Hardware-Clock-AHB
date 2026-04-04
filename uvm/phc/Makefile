@@ -88,7 +88,8 @@ endif
 # ---------------------------------------------------------------
 TESTS = phc_register_test \
         phc_clock_test \
-        phc_alarm_test
+        phc_alarm_test \
+        phc_hw_capture_test
 
 # ---------------------------------------------------------------
 # Targets
@@ -109,6 +110,7 @@ help:
 	@echo "  phc_register_test               - APB register read/write tests"
 	@echo "  phc_clock_test                  - Clock operation and PPS test"
 	@echo "  phc_alarm_test                  - Alarm configuration and trigger test"
+	@echo "  phc_hw_capture_test             - Hardware capture test"
 	@echo ""
 	@echo "Variables:"
 	@echo "  TEST=<name>                     - Test to run (default: phc_register_test)"

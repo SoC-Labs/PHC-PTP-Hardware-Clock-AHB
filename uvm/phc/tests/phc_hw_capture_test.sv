@@ -51,9 +51,9 @@ class phc_hw_capture_test extends phc_base_test;
 
     // Pulse hw_capture via the testbench signal
     @(posedge vif.clk);
-    test_top.dut_hw_capture = 1'b1;
+    vif.hw_capture = 1'b1;
     @(posedge vif.clk);
-    test_top.dut_hw_capture = 1'b0;
+    vif.hw_capture = 1'b0;
     repeat (3) @(posedge vif.clk);
 
     // Read back HW capture registers
@@ -82,9 +82,9 @@ class phc_hw_capture_test extends phc_base_test;
 
     // HW capture at a later time
     @(posedge vif.clk);
-    test_top.dut_hw_capture = 1'b1;
+    vif.hw_capture = 1'b1;
     @(posedge vif.clk);
-    test_top.dut_hw_capture = 1'b0;
+    vif.hw_capture = 1'b0;
     repeat (3) @(posedge vif.clk);
 
     hw_cap_seq = phc_hw_capture_read_sequence::type_id::create("hw_cap_seq2");

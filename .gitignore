@@ -26,3 +26,7 @@ tests.txt
 modlist.txt
 modinfo.txt
 hierarchy.txt
+
+vc_hdrs.h
+csrc
+sim_build

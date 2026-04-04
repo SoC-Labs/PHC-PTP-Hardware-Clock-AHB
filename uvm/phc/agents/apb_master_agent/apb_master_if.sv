@@ -10,6 +10,9 @@ interface apb_master_if (
   input logic rst_n
 );
 
+  // DUT sideband signals (directly controlled by tests)
+  logic        hw_capture;
+
   // APB signals (agent drives psel/penable/pwrite/paddr/pwdata)
   logic        psel;
   logic        penable;

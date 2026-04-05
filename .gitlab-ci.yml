@@ -163,6 +163,33 @@ cocotb-regression:
         - cocotb/*/results.xml
     expire_in: 30 days
 
+cdriver-regression:
+  stage: regression
+  needs: [clone, preflight]
+  tags:
+    - vcs
+  before_script:
+    - export PATH="$VCS_HOME/bin:$VERDI_HOME/bin:$PATH"
+    - export CMSDK_DIR="$CMSDK_DIR"
+    - export PHC_HOME="$WORK_DIR"
+  script:
+    - echo "Building C driver shared library"
+    - make -C "$WORK_DIR/cocotb/phc_ahb" driver-so
+    - echo "Running C driver-in-the-loop tests"
+    - make -C "$WORK_DIR/cocotb/phc_ahb" sim MODULE=test_phc_ahb_cdriver
+  after_script:
+    - mkdir -p cocotb/phc_ahb_cdriver
+    - cp "$WORK_DIR/cocotb/phc_ahb/run.log"      cocotb/phc_ahb_cdriver/ 2>/dev/null || true
+    - cp "$WORK_DIR/cocotb/phc_ahb/results.xml"   cocotb/phc_ahb_cdriver/ 2>/dev/null || true
+  artifacts:
+    when: always
+    paths:
+      - cocotb/phc_ahb_cdriver/run.log
+    reports:
+      junit:
+        - cocotb/phc_ahb_cdriver/results.xml
+    expire_in: 30 days
+
 uvm-regression:
   stage: regression
   needs: [clone, preflight]

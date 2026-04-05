@@ -20,4 +20,20 @@ ifdef COVERAGE
   SIM_ARGS      += -cm $(CM_METRICS) -cm_dir $(CURDIR)/coverage.vdb
 endif
 
+# ── C Driver Shared Library (for driver-in-the-loop testing) ────────────
+PHC_SW       := $(PHC_HOME)/src/sw
+CC_HOST      := gcc
+CFLAGS_HOST  := -shared -fPIC -DHAL_TEST_MODE -O0 -g -Wall -Wextra
+
+libphc_driver.so: $(PHC_SW)/phc.c phc_test_wrappers.c $(PHC_SW)/phc.h \
+                  $(PHC_SW)/phc_apb_regs.generated.h $(PHC_SW)/hal_io.h
+	$(CC_HOST) $(CFLAGS_HOST) -I$(PHC_SW) -include $(PHC_SW)/hal_io.h \
+	    $(PHC_SW)/phc.c phc_test_wrappers.c -o $@
+
+.PHONY: driver-so clean-driver
+driver-so: libphc_driver.so
+
+clean-driver:
+	rm -f libphc_driver.so
+
 include $(shell cocotb-config --makefiles)/Makefile.sim

@@ -5,6 +5,7 @@
 //
 // Instantiates the DUT (phc) with:
 //   - Custom APB master interface for register access
+//   - Two servo source ports driven by testbench signals
 //   - Direct observation of PPS and alarm IRQ outputs
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -79,27 +80,27 @@ module test_top;
     .pready          (apb_if.pready),
     .pslverr         (apb_if.pslverr),
 
-    // Hardware servo source 0 (capture driven by testbench, adjustment tied off)
-    .hw_capture_0_i             (apb_if.hw_capture),
+    // Hardware servo source 0
+    .hw_capture_0_i             (apb_if.hw_capture_0),
     .hw_cap_seconds_0_o         (),
     .hw_cap_nanoseconds_0_o     (),
     .hw_cap_sub_nanoseconds_0_o (),
-    .hw_set_time_0_i            (1'b0),
-    .hw_set_seconds_0_i         (48'b0),
-    .hw_set_nanoseconds_0_i     (30'b0),
-    .hw_adj_valid_0_i           (1'b0),
-    .hw_adj_ns_incr_frac_0_i    (32'b0),
+    .hw_set_time_0_i            (apb_if.hw_set_time_0),
+    .hw_set_seconds_0_i         (apb_if.hw_set_seconds_0),
+    .hw_set_nanoseconds_0_i     (apb_if.hw_set_nanoseconds_0),
+    .hw_adj_valid_0_i           (apb_if.hw_adj_valid_0),
+    .hw_adj_ns_incr_frac_0_i    (apb_if.hw_adj_ns_incr_frac_0),
 
-    // Hardware servo source 1 (tied off in standalone UVM)
-    .hw_capture_1_i             (1'b0),
+    // Hardware servo source 1
+    .hw_capture_1_i             (apb_if.hw_capture_1),
     .hw_cap_seconds_1_o         (),
     .hw_cap_nanoseconds_1_o     (),
     .hw_cap_sub_nanoseconds_1_o (),
-    .hw_set_time_1_i            (1'b0),
-    .hw_set_seconds_1_i         (48'b0),
-    .hw_set_nanoseconds_1_i     (30'b0),
-    .hw_adj_valid_1_i           (1'b0),
-    .hw_adj_ns_incr_frac_1_i    (32'b0),
+    .hw_set_time_1_i            (apb_if.hw_set_time_1),
+    .hw_set_seconds_1_i         (apb_if.hw_set_seconds_1),
+    .hw_set_nanoseconds_1_i     (apb_if.hw_set_nanoseconds_1),
+    .hw_adj_valid_1_i           (apb_if.hw_adj_valid_1),
+    .hw_adj_ns_incr_frac_1_i    (apb_if.hw_adj_ns_incr_frac_1),
 
     // Servo status (driven by testbench)
     .servo_locked_i             (apb_if.servo_locked),

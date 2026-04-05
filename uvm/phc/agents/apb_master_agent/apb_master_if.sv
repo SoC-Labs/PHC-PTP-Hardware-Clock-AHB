@@ -10,12 +10,27 @@ interface apb_master_if (
   input logic rst_n
 );
 
-  // DUT sideband signals (directly controlled by tests)
-  logic        hw_capture;
-  logic        eth_rx_capture;
-  logic        eth_tx_capture;
+  // DUT sideband signals — Servo source 0 (directly controlled by tests)
+  logic        hw_capture_0;
+  logic        hw_set_time_0;
+  logic [47:0] hw_set_seconds_0;
+  logic [29:0] hw_set_nanoseconds_0;
+  logic        hw_adj_valid_0;
+  logic [31:0] hw_adj_ns_incr_frac_0;
+
+  // DUT sideband signals — Servo source 1 (directly controlled by tests)
+  logic        hw_capture_1;
+  logic        hw_set_time_1;
+  logic [47:0] hw_set_seconds_1;
+  logic [29:0] hw_set_nanoseconds_1;
+  logic        hw_adj_valid_1;
+  logic [31:0] hw_adj_ns_incr_frac_1;
+
+  // DUT sideband signals — Servo status and Ethernet capture
   logic        servo_locked;
   logic        servo_phase_step_active;
+  logic        eth_rx_capture;
+  logic        eth_tx_capture;
 
   // APB signals (agent drives psel/penable/pwrite/paddr/pwdata)
   logic        psel;

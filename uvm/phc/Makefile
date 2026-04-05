@@ -92,7 +92,8 @@ TESTS = phc_register_test \
         phc_alarm_test \
         phc_hw_capture_test \
         phc_eth_capture_test \
-        phc_servo_config_test
+        phc_servo_config_test \
+        phc_servo_mux_test
 
 # ---------------------------------------------------------------
 # Targets

@@ -126,6 +126,7 @@ package phc_pkg;
   `include "phc_hw_capture_test.sv"
   `include "phc_eth_capture_test.sv"
   `include "phc_servo_config_test.sv"
+  `include "phc_servo_mux_test.sv"
 
 endpackage
 

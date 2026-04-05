@@ -18,10 +18,10 @@ current_design phc
 # ============================================================================
 
 # Single system clock — drives all logic (APB regs, clock core, servo mux)
-clock -name clk -domain clk_domain -period 4.0 [get_ports clk]
+clock -name clk -domain clk_domain -period 4.0
 
 # ============================================================================
 # Reset Definitions
 # ============================================================================
 
-reset -name resetn -value 0 [get_ports resetn]
+reset -name resetn -value 0

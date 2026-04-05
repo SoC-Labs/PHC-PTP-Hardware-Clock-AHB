@@ -21,10 +21,10 @@ current_design PHC_AHB
 # ============================================================================
 
 # Single system clock — drives all logic (AHB, APB regs, clock core)
-clock -name hclk -domain hclk_domain -period 4.0 [get_ports hclk]
+clock -name hclk -domain hclk_domain -period 4.0
 
 # ============================================================================
 # Reset Definitions
 # ============================================================================
 
-reset -name hresetn -value 0 [get_ports hresetn]
+reset -name hresetn -value 0

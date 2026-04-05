@@ -15,4 +15,4 @@
 # Third-party IP: ARM CMSDK
 # ============================================================================
 
-waiver -rule {*} -module {cmsdk_ahb_to_apb} -comment "ARM CMSDK — single-clock AHB-to-APB bridge"
+waive -du "cmsdk_ahb_to_apb" -comment "ARM CMSDK — single-clock AHB-to-APB bridge"

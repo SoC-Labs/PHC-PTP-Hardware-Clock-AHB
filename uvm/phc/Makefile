@@ -40,6 +40,7 @@ VCS  = $(VCS_HOME)/bin/vcs
 VCS_FLAGS  = -full64 -sverilog
 VCS_FLAGS += -ntb_opts uvm-1.2
 VCS_FLAGS += -timescale=1ns/1ps
+VCS_FLAGS += -xprop=tmerge
 
 # Code coverage — scoped to DUT hierarchy only
 VCS_FLAGS += -cm line+cond+tgl+fsm+branch
@@ -89,7 +90,9 @@ endif
 TESTS = phc_register_test \
         phc_clock_test \
         phc_alarm_test \
-        phc_hw_capture_test
+        phc_hw_capture_test \
+        phc_eth_capture_test \
+        phc_servo_config_test
 
 # ---------------------------------------------------------------
 # Targets
@@ -111,6 +114,8 @@ help:
 	@echo "  phc_clock_test                  - Clock operation and PPS test"
 	@echo "  phc_alarm_test                  - Alarm configuration and trigger test"
 	@echo "  phc_hw_capture_test             - Hardware capture test"
+	@echo "  phc_eth_capture_test            - Ethernet PTP capture test"
+	@echo "  phc_servo_config_test           - Servo configuration register test"
 	@echo ""
 	@echo "Variables:"
 	@echo "  TEST=<name>                     - Test to run (default: phc_register_test)"

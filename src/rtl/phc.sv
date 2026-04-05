@@ -3,6 +3,9 @@
 // - Wraps the PTP clock core and APB register interface.
 // - Provides a single APB slave port for configuration and time access.
 // - Generates PPS and alarm interrupt outputs.
+// - Two-source hardware servo mux: selects between external servo source 0
+//   (e.g. TideLink PTP) and source 1 (e.g. HA1588 servo), controlled by
+//   the SERVO_CTRL register.
 //
 // Designed for clock frequencies of 200–250 MHz.
 //
@@ -45,25 +48,38 @@ module phc #(
     output wire                     alarm_irq,
 
     // --------------------------------------------------------------------------
-    // Hardware Capture Input (from external source, e.g. TideLink PTP)
+    // Hardware Servo Source 0 — Capture and Adjustment
+    // (e.g. TideLink PTP autonomous servo)
     // --------------------------------------------------------------------------
-    input  wire                     hw_capture,
+    input  wire                     hw_capture_0_i,
+    output wire             [47:0]  hw_cap_seconds_0_o,
+    output wire             [29:0]  hw_cap_nanoseconds_0_o,
+    output wire   [SYS_DATA_W-1:0]  hw_cap_sub_nanoseconds_0_o,
+    input  wire                     hw_set_time_0_i,
+    input  wire             [47:0]  hw_set_seconds_0_i,
+    input  wire             [29:0]  hw_set_nanoseconds_0_i,
+    input  wire                     hw_adj_valid_0_i,
+    input  wire   [SYS_DATA_W-1:0]  hw_adj_ns_incr_frac_0_i,
 
     // --------------------------------------------------------------------------
-    // Hardware Capture Outputs (direct wire to autonomous servo)
+    // Hardware Servo Source 1 — Capture and Adjustment
+    // (e.g. HA1588 hardware servo)
     // --------------------------------------------------------------------------
-    output wire             [47:0]  hw_cap_seconds_o,
-    output wire             [29:0]  hw_cap_nanoseconds_o,
-    output wire   [SYS_DATA_W-1:0]  hw_cap_sub_nanoseconds_o,
+    input  wire                     hw_capture_1_i,
+    output wire             [47:0]  hw_cap_seconds_1_o,
+    output wire             [29:0]  hw_cap_nanoseconds_1_o,
+    output wire   [SYS_DATA_W-1:0]  hw_cap_sub_nanoseconds_1_o,
+    input  wire                     hw_set_time_1_i,
+    input  wire             [47:0]  hw_set_seconds_1_i,
+    input  wire             [29:0]  hw_set_nanoseconds_1_i,
+    input  wire                     hw_adj_valid_1_i,
+    input  wire   [SYS_DATA_W-1:0]  hw_adj_ns_incr_frac_1_i,
 
     // --------------------------------------------------------------------------
-    // Hardware Servo Adjustment Inputs (from autonomous servo)
+    // Servo Status Inputs (directly from external servo, e.g. ha1588_servo)
     // --------------------------------------------------------------------------
-    input  wire                     hw_set_time_i,
-    input  wire             [47:0]  hw_set_seconds_i,
-    input  wire             [29:0]  hw_set_nanoseconds_i,
-    input  wire                     hw_adj_valid_i,
-    input  wire   [SYS_DATA_W-1:0]  hw_adj_ns_incr_frac_i,
+    input  wire                     servo_locked_i,
+    input  wire                     servo_phase_step_active_i,
 
     // --------------------------------------------------------------------------
     // Ethernet PTP Capture Inputs (from PTP event detector in Ethernet subsystem)
@@ -100,7 +116,7 @@ module phc #(
     logic            [29:0] cap_nanoseconds;
     logic [SYS_DATA_W-1:0]  cap_sub_nanoseconds;
 
-    // Hardware-captured time (clock core → APB regs)
+    // Hardware-captured time (clock core → APB regs + both servo outputs)
     logic            [47:0] hw_cap_seconds;
     logic            [29:0] hw_cap_nanoseconds;
     logic [SYS_DATA_W-1:0]  hw_cap_sub_nanoseconds;
@@ -123,10 +139,51 @@ module phc #(
 
     assign pps_out = pps;
 
-    // Hardware capture direct outputs (bypass APB for low-latency servo access)
-    assign hw_cap_seconds_o         = hw_cap_seconds;
-    assign hw_cap_nanoseconds_o     = hw_cap_nanoseconds;
-    assign hw_cap_sub_nanoseconds_o = hw_cap_sub_nanoseconds;
+    // Hardware capture outputs — both sources see the same captured time
+    assign hw_cap_seconds_0_o         = hw_cap_seconds;
+    assign hw_cap_nanoseconds_0_o     = hw_cap_nanoseconds;
+    assign hw_cap_sub_nanoseconds_0_o = hw_cap_sub_nanoseconds;
+    assign hw_cap_seconds_1_o         = hw_cap_seconds;
+    assign hw_cap_nanoseconds_1_o     = hw_cap_nanoseconds;
+    assign hw_cap_sub_nanoseconds_1_o = hw_cap_sub_nanoseconds;
+
+    // --------------------------------------------------------------------------
+    // Servo Source Selection Mux
+    // --------------------------------------------------------------------------
+
+    // Configuration from APB registers
+    logic                   servo_src_sel;
+    // ha1588_servo_en and sync_interval are passed through to external servo
+    // via the register interface — not used internally by phc.sv.
+    logic                   ha1588_servo_en;
+    logic            [29:0] sync_interval;
+
+    // Muxed signals to clock core
+    logic                   muxed_hw_capture;
+    logic                   muxed_hw_set_time;
+    logic            [47:0] muxed_hw_set_seconds;
+    logic            [29:0] muxed_hw_set_nanoseconds;
+    logic                   muxed_hw_adj_valid;
+    logic [SYS_DATA_W-1:0]  muxed_hw_adj_ns_incr_frac;
+
+    // Source selection mux: 0 = source 0 (e.g. TideLink), 1 = source 1 (e.g. HA1588)
+    always_comb begin
+        if (servo_src_sel) begin
+            muxed_hw_capture          = hw_capture_1_i;
+            muxed_hw_set_time         = hw_set_time_1_i;
+            muxed_hw_set_seconds      = hw_set_seconds_1_i;
+            muxed_hw_set_nanoseconds  = hw_set_nanoseconds_1_i;
+            muxed_hw_adj_valid        = hw_adj_valid_1_i;
+            muxed_hw_adj_ns_incr_frac = hw_adj_ns_incr_frac_1_i;
+        end else begin
+            muxed_hw_capture          = hw_capture_0_i;
+            muxed_hw_set_time         = hw_set_time_0_i;
+            muxed_hw_set_seconds      = hw_set_seconds_0_i;
+            muxed_hw_set_nanoseconds  = hw_set_nanoseconds_0_i;
+            muxed_hw_adj_valid        = hw_adj_valid_0_i;
+            muxed_hw_adj_ns_incr_frac = hw_adj_ns_incr_frac_0_i;
+        end
+    end
 
     // --------------------------------------------------------------------------
     // PTP Clock Core Instance
@@ -141,7 +198,7 @@ module phc #(
         .enable             (ctrl_enable),
         .set_time           (ctrl_set_time),
         .capture            (ctrl_capture),
-        .hw_capture         (hw_capture),
+        .hw_capture         (muxed_hw_capture),
 
         // Increment configuration
         .ns_incr            (ns_incr),
@@ -151,12 +208,12 @@ module phc #(
         .set_seconds        (set_seconds),
         .set_nanoseconds    (set_nanoseconds),
 
-        // Hardware servo adjustment
-        .hw_set_time        (hw_set_time_i),
-        .hw_set_seconds     (hw_set_seconds_i),
-        .hw_set_nanoseconds (hw_set_nanoseconds_i),
-        .hw_adj_valid       (hw_adj_valid_i),
-        .hw_adj_ns_incr_frac(hw_adj_ns_incr_frac_i),
+        // Hardware servo adjustment (via source selection mux)
+        .hw_set_time        (muxed_hw_set_time),
+        .hw_set_seconds     (muxed_hw_set_seconds),
+        .hw_set_nanoseconds (muxed_hw_set_nanoseconds),
+        .hw_adj_valid       (muxed_hw_adj_valid),
+        .hw_adj_ns_incr_frac(muxed_hw_adj_ns_incr_frac),
 
         // Current time
         .seconds            (seconds),
@@ -209,7 +266,7 @@ module phc #(
         .pslverr            (pslverr),
 
         // Hardware capture input
-        .hw_capture         (hw_capture),
+        .hw_capture         (muxed_hw_capture),
 
         // Control outputs → clock core
         .ctrl_enable        (ctrl_enable),
@@ -253,7 +310,14 @@ module phc #(
 
         // IRQs
         .pps_irq            (pps_irq),
-        .alarm_irq          (alarm_irq)
+        .alarm_irq          (alarm_irq),
+
+        // Servo configuration
+        .servo_src_sel          (servo_src_sel),
+        .ha1588_servo_en        (ha1588_servo_en),
+        .sync_interval          (sync_interval),
+        .servo_locked           (servo_locked_i),
+        .servo_phase_step_active(servo_phase_step_active_i)
     );
 
 endmodule

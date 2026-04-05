@@ -12,6 +12,10 @@ interface apb_master_if (
 
   // DUT sideband signals (directly controlled by tests)
   logic        hw_capture;
+  logic        eth_rx_capture;
+  logic        eth_tx_capture;
+  logic        servo_locked;
+  logic        servo_phase_step_active;
 
   // APB signals (agent drives psel/penable/pwrite/paddr/pwdata)
   logic        psel;

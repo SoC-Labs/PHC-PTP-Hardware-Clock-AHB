@@ -18,8 +18,31 @@ module tb_top #(
     output logic                    ahbs_hresp,
     output logic   [SYS_DATA_W-1:0] ahbs_hrdata,
 
-    // Hardware capture input
-    input  logic                    hw_capture,
+    // Hardware servo source 0
+    input  logic                    hw_capture_0,
+    input  logic                    hw_set_time_0,
+    input  logic             [47:0] hw_set_seconds_0,
+    input  logic             [29:0] hw_set_nanoseconds_0,
+    input  logic                    hw_adj_valid_0,
+    input  logic   [SYS_DATA_W-1:0] hw_adj_ns_incr_frac_0,
+    output logic             [47:0] hw_cap_seconds_0_o,
+    output logic             [29:0] hw_cap_nanoseconds_0_o,
+    output logic   [SYS_DATA_W-1:0] hw_cap_sub_nanoseconds_0_o,
+
+    // Hardware servo source 1
+    input  logic                    hw_capture_1,
+    input  logic                    hw_set_time_1,
+    input  logic             [47:0] hw_set_seconds_1,
+    input  logic             [29:0] hw_set_nanoseconds_1,
+    input  logic                    hw_adj_valid_1,
+    input  logic   [SYS_DATA_W-1:0] hw_adj_ns_incr_frac_1,
+    output logic             [47:0] hw_cap_seconds_1_o,
+    output logic             [29:0] hw_cap_nanoseconds_1_o,
+    output logic   [SYS_DATA_W-1:0] hw_cap_sub_nanoseconds_1_o,
+
+    // Servo status inputs
+    input  logic                    servo_locked,
+    input  logic                    servo_phase_step_active,
 
     // Ethernet PTP capture inputs
     input  logic                    eth_rx_capture,
@@ -57,8 +80,31 @@ module tb_top #(
         .ahbs_hresp          (ahbs_hresp),
         .ahbs_hrdata         (ahbs_hrdata),
 
-        // Hardware capture
-        .hw_capture          (hw_capture),
+        // Hardware servo source 0
+        .hw_capture_0                (hw_capture_0),
+        .hw_cap_seconds_0_o          (hw_cap_seconds_0_o),
+        .hw_cap_nanoseconds_0_o      (hw_cap_nanoseconds_0_o),
+        .hw_cap_sub_nanoseconds_0_o  (hw_cap_sub_nanoseconds_0_o),
+        .hw_set_time_0               (hw_set_time_0),
+        .hw_set_seconds_0            (hw_set_seconds_0),
+        .hw_set_nanoseconds_0        (hw_set_nanoseconds_0),
+        .hw_adj_valid_0              (hw_adj_valid_0),
+        .hw_adj_ns_incr_frac_0       (hw_adj_ns_incr_frac_0),
+
+        // Hardware servo source 1
+        .hw_capture_1                (hw_capture_1),
+        .hw_cap_seconds_1_o          (hw_cap_seconds_1_o),
+        .hw_cap_nanoseconds_1_o      (hw_cap_nanoseconds_1_o),
+        .hw_cap_sub_nanoseconds_1_o  (hw_cap_sub_nanoseconds_1_o),
+        .hw_set_time_1               (hw_set_time_1),
+        .hw_set_seconds_1            (hw_set_seconds_1),
+        .hw_set_nanoseconds_1        (hw_set_nanoseconds_1),
+        .hw_adj_valid_1              (hw_adj_valid_1),
+        .hw_adj_ns_incr_frac_1       (hw_adj_ns_incr_frac_1),
+
+        // Servo status
+        .servo_locked                (servo_locked),
+        .servo_phase_step_active     (servo_phase_step_active),
 
         // Ethernet PTP capture
         .eth_rx_capture      (eth_rx_capture),

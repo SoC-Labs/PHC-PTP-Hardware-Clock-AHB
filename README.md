@@ -15,6 +15,8 @@ A joint work commissioned on behalf of SoC Labs, under Arm Academic Access licen
 - **Software capture**: Atomic snapshot of current time triggered via APB/AHB register write
 - **Hardware capture**: Independent atomic snapshot triggered by external `hw_capture` signal (e.g. TideLink PTP)
 - **Ethernet PTP capture**: Two additional capture banks (`eth_rx_capture`, `eth_tx_capture`) for IEEE 1588 PTP frame timestamping from an Ethernet MAC subsystem
+- **Hardware servo source mux**: Two-source selection mux controlled by `SERVO_CTRL` register — source 0 (e.g. TideLink PTP) or source 1 (e.g. HA1588 servo). Each source provides capture, time-set, and fractional increment adjustment interfaces
+- **Servo configuration registers**: `SERVO_CTRL` (source select, enable), `SYNC_INTERVAL` (configurable sync period), and `SERVO_STATUS` (locked, phase-step active) for external servo integration
 - **Alarm**: Programmable alarm with auto-disarm, triggers when time >= threshold
 - **Interrupts**: PPS and alarm IRQs, individually gatable via `INT_EN` register
 - **Bus interfaces**: APB slave (direct) or AHB slave (via CMSDK `cmsdk_ahb_to_apb` bridge)
@@ -23,10 +25,10 @@ A joint work commissioned on behalf of SoC Labs, under Arm Academic Access licen
 
 | Module            | Description                                         |
 |-------------------|-----------------------------------------------------|
-| `PHC_AHB`         | AHB wrapper (includes AHB-to-APB bridge)            |
-| `phc`             | APB top-level (clock core + register interface)     |
-| `phc_clock_core`  | Timestamp counter core                              |
-| `phc_apb_regs`    | APB register interface with alarm and IRQ logic     |
+| `PHC_AHB`         | AHB wrapper (includes AHB-to-APB bridge), exposes two hardware servo source ports |
+| `phc`             | APB top-level (clock core + register interface + servo source mux) |
+| `phc_clock_core`  | Timestamp counter core with SW/HW/ETH capture banks |
+| `phc_apb_regs`    | APB register interface with alarm, IRQ, and servo config logic |
 
 ## Register Map
 
@@ -83,6 +85,20 @@ A joint work commissioned on behalf of SoC Labs, under Arm Academic Access licen
 | 0x088  | ETH_TX_CAP_NANOSECONDS    | RO     | Ethernet TX captured nanoseconds [29:0]    |
 | 0x08C  | ETH_TX_CAP_NS_FRAC        | RO     | Ethernet TX captured sub-nanoseconds [31:0]|
 
+### Region 5 (0x0A0-0x0A8): Servo Configuration
+
+| Offset | Name             | Access | Description                                          |
+|--------|------------------|--------|------------------------------------------------------|
+| 0x0A0  | SERVO_CTRL       | RW     | [0]=SRC_SEL (0=source 0/external, 1=source 1/ha1588), [1]=HA1588_SERVO_EN |
+| 0x0A4  | SYNC_INTERVAL    | RW     | Sync interval in nanoseconds [29:0] (default 999,999,999 ~ 1 Hz) |
+| 0x0A8  | SERVO_STATUS     | RO     | [0]=LOCKED, [1]=PHASE_STEP_ACTIVE                    |
+
+The servo source mux in `phc` selects between two hardware servo sources based on
+`SERVO_CTRL[0]` (SRC_SEL). Each source provides capture, time-set, and fractional
+increment adjustment interfaces. `SERVO_CTRL[1]` (HA1588_SERVO_EN) and `SYNC_INTERVAL`
+are configuration outputs intended for an external HA1588-style servo. `SERVO_STATUS`
+reflects status inputs from the selected servo (lock and phase-step state).
+
 ## Parameters
 
 | Parameter         | Default | Description                            |
@@ -98,9 +114,9 @@ The design is verified at four hierarchy levels using both cocotb and UVM:
 | Level | Environment      | Tests | Description                            |
 |-------|------------------|-------|----------------------------------------|
 | 1     | `phc_clock_core` | 21    | Timestamp counter unit tests           |
-| 2     | `phc_apb_regs`   | 40    | APB register interface unit tests      |
-| 3     | `phc`            | 16    | Integration tests (core + regs)        |
-| 4     | `PHC_AHB`        | 9     | AHB wrapper tests (via bridge)         |
+| 2     | `phc_apb_regs`   | 46    | APB register interface unit tests      |
+| 3     | `phc`            | 20    | Integration tests (core + regs + servo)|
+| 4     | `PHC_AHB`        | 12    | AHB wrapper tests (via bridge)         |
 
 See [cocotb/VERIFICATION_PLAN.md](cocotb/VERIFICATION_PLAN.md) for the full test list.
 

@@ -43,6 +43,10 @@ module tb_top #(
 
     input  logic                    pps,
 
+    // Servo status sideband
+    input  logic                    servo_locked,
+    input  logic                    servo_phase_step_active,
+
     // Outputs
     output logic                    ctrl_enable,
     output logic                    ctrl_set_time,
@@ -53,7 +57,12 @@ module tb_top #(
     output logic             [29:0] set_nanoseconds,
     output logic                    alarm_hit,
     output logic                    pps_irq,
-    output logic                    alarm_irq
+    output logic                    alarm_irq,
+
+    // Servo configuration outputs
+    output logic                    servo_src_sel,
+    output logic                    ha1588_servo_en,
+    output logic             [29:0] sync_interval
 );
 
     phc_apb_regs #(
@@ -99,7 +108,12 @@ module tb_top #(
         .pps                (pps),
         .alarm_hit          (alarm_hit),
         .pps_irq            (pps_irq),
-        .alarm_irq          (alarm_irq)
+        .alarm_irq          (alarm_irq),
+        .servo_src_sel          (servo_src_sel),
+        .ha1588_servo_en        (ha1588_servo_en),
+        .sync_interval          (sync_interval),
+        .servo_locked           (servo_locked),
+        .servo_phase_step_active(servo_phase_step_active)
     );
 
     initial begin

@@ -54,7 +54,22 @@ class PhcAhbTB:
         )
 
     async def reset(self):
-        self.dut.hw_capture.value = 0
+        self.dut.hw_capture_0.value = 0
+        self.dut.hw_set_time_0.value = 0
+        self.dut.hw_set_seconds_0.value = 0
+        self.dut.hw_set_nanoseconds_0.value = 0
+        self.dut.hw_adj_valid_0.value = 0
+        self.dut.hw_adj_ns_incr_frac_0.value = 0
+        self.dut.hw_capture_1.value = 0
+        self.dut.hw_set_time_1.value = 0
+        self.dut.hw_set_seconds_1.value = 0
+        self.dut.hw_set_nanoseconds_1.value = 0
+        self.dut.hw_adj_valid_1.value = 0
+        self.dut.hw_adj_ns_incr_frac_1.value = 0
+        self.dut.servo_locked.value = 0
+        self.dut.servo_phase_step_active.value = 0
+        self.dut.eth_rx_capture.value = 0
+        self.dut.eth_tx_capture.value = 0
         self.dut.hresetn.value = 0
         await ClockCycles(self.dut.hclk, 5)
         self.dut.hresetn.value = 1
@@ -189,9 +204,9 @@ async def test_ahb_07_hw_capture_flow(dut):
     await ClockCycles(dut.hclk, 10)
 
     # Pulse hw_capture
-    dut.hw_capture.value = 1
+    dut.hw_capture_0.value = 1
     await RisingEdge(dut.hclk)
-    dut.hw_capture.value = 0
+    dut.hw_capture_0.value = 0
     await ClockCycles(dut.hclk, 3)
 
     sec_lo = await tb.read(OFF_HW_CAP_SECONDS_LO)
@@ -223,9 +238,9 @@ async def test_ahb_08_hw_capture_independent(dut):
     await ClockCycles(dut.hclk, 30)
 
     # HW capture
-    dut.hw_capture.value = 1
+    dut.hw_capture_0.value = 1
     await RisingEdge(dut.hclk)
-    dut.hw_capture.value = 0
+    dut.hw_capture_0.value = 0
     await ClockCycles(dut.hclk, 3)
 
     hw_ns = await tb.read(OFF_HW_CAP_NANOSECONDS)
@@ -251,9 +266,9 @@ async def test_ahb_09_hw_capture_sub_ns(dut):
     await ClockCycles(dut.hclk, 10)
 
     # HW capture
-    dut.hw_capture.value = 1
+    dut.hw_capture_0.value = 1
     await RisingEdge(dut.hclk)
-    dut.hw_capture.value = 0
+    dut.hw_capture_0.value = 0
     await ClockCycles(dut.hclk, 3)
 
     frac = await tb.read(OFF_HW_CAP_NS_FRAC)

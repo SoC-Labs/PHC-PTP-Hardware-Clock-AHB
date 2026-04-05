@@ -90,6 +90,12 @@ Tests the APB register block in isolation with sideband inputs driven directly.
 | APB-38  | `test_eth_tx_cap_nanoseconds`   | ETH_TX_CAP_NANOSECONDS reflects sideband input                    |
 | APB-39  | `test_eth_tx_cap_ns_frac`       | ETH_TX_CAP_NS_FRAC reflects sideband input                        |
 | APB-40  | `test_eth_tx_cap_read_only`     | ETH TX capture registers are read-only                             |
+| APB-41  | `test_servo_ctrl_src_sel_rw`    | SERVO_CTRL[0] (SRC_SEL) is read-write, defaults to 0              |
+| APB-42  | `test_servo_ctrl_ha1588_en_rw`  | SERVO_CTRL[1] (HA1588_SERVO_EN) is read-write, defaults to 0      |
+| APB-43  | `test_sync_interval_rw`         | SYNC_INTERVAL is read-write, defaults to 999,999,999              |
+| APB-44  | `test_servo_status_locked_ro`   | SERVO_STATUS[0] (LOCKED) reflects sideband input                   |
+| APB-45  | `test_servo_status_phase_step_ro` | SERVO_STATUS[1] (PHASE_STEP_ACTIVE) reflects sideband input      |
+| APB-46  | `test_servo_status_read_only`   | SERVO_STATUS register is read-only (writes have no effect)         |
 
 ---
 
@@ -115,6 +121,10 @@ Tests the full PHC module through the APB interface.
 | TOP-14  | `test_hw_capture_independent_of_sw_capture` | HW and SW captures are independent through APB registers |
 | TOP-15  | `test_hw_capture_sub_ns_frac`    | HW capture includes sub-nanosecond fractional value                |
 | TOP-16  | `test_hw_capture_holds_until_next_pulse` | HW capture registers hold until next hw_capture pulse     |
+| TOP-17  | `test_eth_rx_capture_integration`| ETH RX capture latches running time into Region 3 registers        |
+| TOP-18  | `test_eth_tx_capture_integration`| ETH TX capture latches running time into Region 4 registers        |
+| TOP-19  | `test_servo_ctrl_integration`    | SERVO_CTRL register controls servo source mux routing              |
+| TOP-20  | `test_servo_status_integration`  | SERVO_STATUS reflects external servo locked/phase_step inputs      |
 
 ---
 
@@ -133,10 +143,32 @@ Tests register access through the cmsdk_ahb_to_apb bridge.
 | AHB-07  | `test_ahb_hw_capture_flow`       | HW capture latches time readable via AHB Region 2                  |
 | AHB-08  | `test_ahb_hw_capture_independent`| HW and SW captures are independent via AHB                         |
 | AHB-09  | `test_ahb_hw_capture_sub_ns`     | HW capture sub-nanosecond fractional register via AHB              |
+| AHB-10  | `test_ahb_servo_ctrl_rw`         | SERVO_CTRL read-write via AHB                                      |
+| AHB-11  | `test_ahb_sync_interval_rw`     | SYNC_INTERVAL read-write via AHB                                   |
+| AHB-12  | `test_ahb_servo_status_ro`      | SERVO_STATUS read-only via AHB                                     |
 
 ---
 
-## 5. Cross-IP Integration Tests (in ethernet-mac-ahb repo)
+## 5. phc — Servo Source Selection Tests
+
+Tests the two-source hardware servo mux and SERVO_CTRL register.
+
+| ID      | Test Name                          | Description                                                        |
+|---------|------------------------------------|--------------------------------------------------------------------|
+| SERVO-01| `test_servo_ctrl_rw`               | SERVO_CTRL at 0x0A0 is read-write, defaults to 0                  |
+| SERVO-02| `test_sync_interval_rw`            | SYNC_INTERVAL at 0x0A4 is read-write, defaults to 999,999,999     |
+| SERVO-03| `test_servo_status_ro`             | SERVO_STATUS at 0x0A8 reflects sideband inputs                    |
+| SERVO-04| `test_servo_status_read_only`      | SERVO_STATUS writes have no effect                                 |
+| SERVO-05| `test_servo_src_sel_default`       | Default SRC_SEL=0 routes source 0 to clock core                   |
+| SERVO-06| `test_servo_src_sel_source_1`      | SRC_SEL=1 routes source 1 to clock core                           |
+| SERVO-07| `test_servo_mux_capture_routing`   | hw_capture muxed correctly per SRC_SEL                             |
+| SERVO-08| `test_servo_mux_set_time_routing`  | hw_set_time muxed correctly per SRC_SEL                            |
+| SERVO-09| `test_servo_mux_adj_valid_routing` | hw_adj_valid muxed correctly per SRC_SEL                           |
+| SERVO-10| `test_servo_hw_cap_both_sources`   | Both source 0 and source 1 see same hw_cap outputs                |
+
+---
+
+## 6. Cross-IP Integration Tests (in ethernet-mac-ahb repo)
 
 These tests are located in `ethernet-mac-ahb/cocotb/ethmac_phc_sync/` and verify
 the end-to-end PTP synchronisation path from Ethernet MAC to PHC.
@@ -147,3 +179,22 @@ the end-to-end PTP synchronisation path from Ethernet MAC to PHC.
 | SYNC-02 | `test_non_ptp_no_capture`        | Non-PTP frame does not update ETH_RX_CAP registers                |
 | SYNC-03 | `test_tidelink_and_eth_independent` | TideLink HW_CAP and Ethernet ETH_RX_CAP are independent       |
 | SYNC-04 | `test_desync_and_recovery`       | Intentionally desync PHC, correct via PTP offset, verify convergence |
+
+---
+
+## 7. HA1588 Servo Tests (in ethernet-mac-ahb repo)
+
+These tests verify the ha1588_servo module standalone and within the subsystem.
+
+| ID      | Test Name                          | Description                                                        |
+|---------|------------------------------------|--------------------------------------------------------------------|
+| HA-SRV-01| `test_reset_values`               | All outputs zero after reset                                       |
+| HA-SRV-02| `test_disabled_no_activity`       | No activity when enable=0                                          |
+| HA-SRV-03| `test_periodic_sync_fires`        | Sync timer fires at configured interval                            |
+| HA-SRV-04| `test_cdc_handshake`              | CDC handshake correctly captures ha1588 time across clock domains  |
+| HA-SRV-05| `test_phase_step_large_offset`    | Phase step when seconds differ                                     |
+| HA-SRV-06| `test_phase_step_ns_threshold`    | Phase step when ns offset > threshold                              |
+| HA-SRV-07| `test_freq_adj_small_offset`      | Frequency adjustment for small offsets                             |
+| HA-SRV-08| `test_convergence`                | Offset decreases over multiple cycles                              |
+| HA-SRV-09| `test_lock_counter`               | Lock asserts after 4 consecutive small offsets                     |
+| HA-SRV-10| `test_lock_reset_on_phase_step`   | Lock counter resets on phase step                                  |

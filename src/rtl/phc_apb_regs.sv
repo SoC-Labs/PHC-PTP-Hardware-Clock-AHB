@@ -86,7 +86,16 @@ module phc_apb_regs #(
 
     // IRQ outputs
     output logic                    pps_irq,
-    output logic                    alarm_irq
+    output logic                    alarm_irq,
+
+    // Servo configuration outputs (to servo mux and ha1588_servo)
+    output logic                    servo_src_sel,       // 0=external, 1=ha1588
+    output logic                    ha1588_servo_en,     // Enable ha1588 servo
+    output logic             [29:0] sync_interval,       // Sync interval in nanoseconds
+
+    // Servo status inputs (from ha1588_servo)
+    input  logic                    servo_locked,
+    input  logic                    servo_phase_step_active
 );
 
     // -------------------------------------------------------------------------
@@ -129,6 +138,11 @@ module phc_apb_regs #(
     //   0x084: ETH_TX_CAP_SECONDS_HI   (RO) - ETH TX captured seconds [47:32]
     //   0x088: ETH_TX_CAP_NANOSECONDS  (RO) - ETH TX captured nanoseconds [29:0]
     //   0x08C: ETH_TX_CAP_NS_FRAC      (RO) - ETH TX captured sub-nanoseconds [31:0]
+    //
+    // Region 5 (paddr[7:5]=101): Servo Configuration
+    //   0x0A0: SERVO_CTRL       (RW) - [0]=SRC_SEL (0=external,1=ha1588), [1]=HA1588_SERVO_EN
+    //   0x0A4: SYNC_INTERVAL    (RW) - Sync interval in nanoseconds [29:0] (default ~1Hz)
+    //   0x0A8: SERVO_STATUS     (RO) - [0]=LOCKED, [1]=PHASE_STEP_ACTIVE
     // -------------------------------------------------------------------------
 
     // APB decode — 3-bit region select (backward compatible: regions 0-2 unchanged)
@@ -258,6 +272,33 @@ module phc_apb_regs #(
         end
     end
 
+    // ── Region 5: Servo Configuration Registers ───────────────────────────
+
+    logic servo_src_sel_r;
+    logic ha1588_servo_en_r;
+    logic [29:0] sync_interval_r;
+
+    assign servo_src_sel   = servo_src_sel_r;
+    assign ha1588_servo_en = ha1588_servo_en_r;
+    assign sync_interval   = sync_interval_r;
+
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            servo_src_sel_r   <= 1'b0;
+            ha1588_servo_en_r <= 1'b0;
+            sync_interval_r   <= 30'd999_999_999;
+        end else if (apb_write && (apb_region == 3'b101)) begin
+            case (paddr[4:2])
+                3'h0: begin
+                    servo_src_sel_r   <= pwdata[0];
+                    ha1588_servo_en_r <= pwdata[1];
+                end
+                3'h1: sync_interval_r <= pwdata[29:0];
+                default: ;
+            endcase
+        end
+    end
+
     // ── Alarm comparison ────────────────────────────────────────────────────
 
     wire [47:0] alarm_seconds = {alarm_seconds_hi_r, alarm_seconds_lo_r};
@@ -341,6 +382,14 @@ module phc_apb_regs #(
                     3'h1:    prdata = {{(SYS_DATA_W-16){1'b0}}, eth_tx_cap_seconds[47:32]};
                     3'h2:    prdata = {{(SYS_DATA_W-30){1'b0}}, eth_tx_cap_nanoseconds};
                     3'h3:    prdata = eth_tx_cap_sub_nanoseconds;
+                    default: ;
+                endcase
+            end
+            3'b101: begin // Region 5: Servo Configuration
+                case (paddr[4:2])
+                    3'h0:    prdata = {{(SYS_DATA_W-2){1'b0}}, ha1588_servo_en_r, servo_src_sel_r};
+                    3'h1:    prdata = {{(SYS_DATA_W-30){1'b0}}, sync_interval_r};
+                    3'h2:    prdata = {{(SYS_DATA_W-2){1'b0}}, servo_phase_step_active, servo_locked};
                     default: ;
                 endcase
             end

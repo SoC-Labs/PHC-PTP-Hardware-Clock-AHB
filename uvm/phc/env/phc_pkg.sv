@@ -41,6 +41,23 @@ package phc_pkg;
   parameter REG_HW_CAP_NANOSECONDS  = 12'h048;
   parameter REG_HW_CAP_NS_FRAC      = 12'h04C;
 
+  // Region 3: Ethernet PTP RX Capture Registers
+  parameter REG_ETH_RX_CAP_SECONDS_LO   = 12'h060;
+  parameter REG_ETH_RX_CAP_SECONDS_HI   = 12'h064;
+  parameter REG_ETH_RX_CAP_NANOSECONDS  = 12'h068;
+  parameter REG_ETH_RX_CAP_NS_FRAC      = 12'h06C;
+
+  // Region 4: Ethernet PTP TX Capture Registers
+  parameter REG_ETH_TX_CAP_SECONDS_LO   = 12'h080;
+  parameter REG_ETH_TX_CAP_SECONDS_HI   = 12'h084;
+  parameter REG_ETH_TX_CAP_NANOSECONDS  = 12'h088;
+  parameter REG_ETH_TX_CAP_NS_FRAC      = 12'h08C;
+
+  // Region 5: Servo Configuration Registers
+  parameter REG_SERVO_CTRL       = 12'h0A0;
+  parameter REG_SYNC_INTERVAL    = 12'h0A4;
+  parameter REG_SERVO_STATUS     = 12'h0A8;
+
   // CTRL register bit positions
   parameter CTRL_EN       = 0;
   parameter CTRL_SET_TIME = 1;
@@ -59,9 +76,18 @@ package phc_pkg;
   parameter ALARM_ARM         = 0;
   parameter ALARM_AUTO_DISARM = 1;
 
+  // SERVO_CTRL register bit positions
+  parameter SERVO_SRC_SEL    = 0;
+  parameter SERVO_HA1588_EN  = 1;
+
+  // SERVO_STATUS register bit positions
+  parameter SERVO_STATUS_LOCKED     = 0;
+  parameter SERVO_STATUS_PHASE_STEP = 1;
+
   // Hardware constants
-  parameter NS_PER_SECOND     = 999_999_999;
-  parameter DEFAULT_NS_INCR   = 4;   // 4 ns for 250 MHz
+  parameter NS_PER_SECOND          = 999_999_999;
+  parameter DEFAULT_NS_INCR        = 4;   // 4 ns for 250 MHz
+  parameter DEFAULT_SYNC_INTERVAL  = 999_999_999;  // ~1 Hz
 
   // ---------------------------------------------------------------
   // APB master agent
@@ -87,6 +113,8 @@ package phc_pkg;
   `include "phc_set_time_sequence.sv"
   `include "phc_capture_time_sequence.sv"
   `include "phc_hw_capture_read_sequence.sv"
+  `include "phc_eth_capture_read_sequence.sv"
+  `include "phc_servo_read_sequence.sv"
 
   // ---------------------------------------------------------------
   // Tests
@@ -96,6 +124,8 @@ package phc_pkg;
   `include "phc_clock_test.sv"
   `include "phc_alarm_test.sv"
   `include "phc_hw_capture_test.sv"
+  `include "phc_eth_capture_test.sv"
+  `include "phc_servo_config_test.sv"
 
 endpackage
 

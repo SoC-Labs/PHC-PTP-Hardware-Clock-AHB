@@ -48,6 +48,11 @@ OFF_ETH_TX_CAP_SECONDS_HI   = 0x084
 OFF_ETH_TX_CAP_NANOSECONDS  = 0x088
 OFF_ETH_TX_CAP_NS_FRAC      = 0x08C
 
+# Register offsets — Region 5 (Servo Configuration)
+OFF_SERVO_CTRL     = 0x0A0
+OFF_SYNC_INTERVAL  = 0x0A4
+OFF_SERVO_STATUS   = 0x0A8
+
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -77,6 +82,8 @@ async def setup(dut):
     dut.eth_tx_cap_nanoseconds.value = 0
     dut.eth_tx_cap_sub_nanoseconds.value = 0
     dut.pps.value               = 0
+    dut.servo_locked.value      = 0
+    dut.servo_phase_step_active.value = 0
 
 
 async def do_reset(dut):
@@ -716,3 +723,80 @@ async def test_apb_40_eth_tx_cap_read_only(dut):
 
     val = await apb_read(dut, OFF_ETH_TX_CAP_NS_FRAC)
     assert val == 400
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Region 5 Tests — Servo Configuration
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+@cocotb.test()
+async def test_apb_41_servo_ctrl_rw(dut):
+    """APB-41: SERVO_CTRL at 0x0A0 is read-write, defaults to 0."""
+    await setup(dut)
+    await do_reset(dut)
+
+    val = await apb_read(dut, OFF_SERVO_CTRL)
+    assert val == 0, f"SERVO_CTRL should default to 0, got 0x{val:08X}"
+
+    await apb_write(dut, OFF_SERVO_CTRL, 0x3)  # SRC_SEL=1, HA1588_SERVO_EN=1
+    val = await apb_read(dut, OFF_SERVO_CTRL)
+    assert val == 0x3, f"Expected 0x3, got 0x{val:08X}"
+    assert int(dut.servo_src_sel.value) == 1
+    assert int(dut.ha1588_servo_en.value) == 1
+
+
+@cocotb.test()
+async def test_apb_42_sync_interval_rw(dut):
+    """APB-42: SYNC_INTERVAL at 0x0A4 is read-write, defaults to 999,999,999."""
+    await setup(dut)
+    await do_reset(dut)
+
+    val = await apb_read(dut, OFF_SYNC_INTERVAL)
+    assert val == 999_999_999, f"Expected default 999999999, got {val}"
+
+    await apb_write(dut, OFF_SYNC_INTERVAL, 125_000_000)
+    val = await apb_read(dut, OFF_SYNC_INTERVAL)
+    assert val == 125_000_000, f"Expected 125000000, got {val}"
+    assert int(dut.sync_interval.value) == 125_000_000
+
+
+@cocotb.test()
+async def test_apb_43_servo_status_ro(dut):
+    """APB-43: SERVO_STATUS at 0x0A8 reflects sideband inputs."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Default: both 0
+    val = await apb_read(dut, OFF_SERVO_STATUS)
+    assert val == 0
+
+    # Drive locked
+    dut.servo_locked.value = 1
+    await ClockCycles(dut.clk, 1)
+    val = await apb_read(dut, OFF_SERVO_STATUS)
+    assert (val & 1) == 1, "LOCKED bit should be set"
+
+    # Drive phase_step_active
+    dut.servo_phase_step_active.value = 1
+    await ClockCycles(dut.clk, 1)
+    val = await apb_read(dut, OFF_SERVO_STATUS)
+    assert (val & 2) == 2, "PHASE_STEP_ACTIVE bit should be set"
+
+
+@cocotb.test()
+async def test_apb_44_servo_status_read_only(dut):
+    """APB-44: SERVO_STATUS writes have no effect."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.servo_locked.value = 0
+    dut.servo_phase_step_active.value = 0
+    await ClockCycles(dut.clk, 1)
+
+    # Attempt to write
+    await apb_write(dut, OFF_SERVO_STATUS, 0x3)
+
+    # Should still reflect sideband inputs (both 0)
+    val = await apb_read(dut, OFF_SERVO_STATUS)
+    assert val == 0, f"SERVO_STATUS should be read-only, got 0x{val:08X}"

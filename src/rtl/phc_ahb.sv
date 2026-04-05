@@ -3,9 +3,12 @@
 // - Wraps the phc top-level and adds a cmsdk_ahb_to_apb bridge so that
 //   the APB configuration/status registers are accessible via an AHB
 //   slave port.
+// - Exposes two hardware servo source ports for the source selection mux.
 //
 // Interfaces:
 //   ahbs_*    — AHB slave for configuration registers (via AHB-to-APB bridge)
+//   hw_*_0_*  — Hardware servo source 0 (e.g. TideLink PTP)
+//   hw_*_1_*  — Hardware servo source 1 (e.g. HA1588 servo)
 //
 // A joint work commissioned on behalf of SoC Labs, under Arm Academic Access license.
 //
@@ -42,9 +45,38 @@ module PHC_AHB #(
     output wire    [SYS_DATA_W-1:0] ahbs_hrdata,
 
     // --------------------------------------------------------------------------
-    // Hardware Capture Input (from external source, e.g. TideLink PTP)
+    // Hardware Servo Source 0 — Capture and Adjustment
+    // (e.g. TideLink PTP autonomous servo)
     // --------------------------------------------------------------------------
-    input  wire                     hw_capture,
+    input  wire                     hw_capture_0,
+    output wire             [47:0]  hw_cap_seconds_0_o,
+    output wire             [29:0]  hw_cap_nanoseconds_0_o,
+    output wire   [SYS_DATA_W-1:0]  hw_cap_sub_nanoseconds_0_o,
+    input  wire                     hw_set_time_0,
+    input  wire             [47:0]  hw_set_seconds_0,
+    input  wire             [29:0]  hw_set_nanoseconds_0,
+    input  wire                     hw_adj_valid_0,
+    input  wire   [SYS_DATA_W-1:0]  hw_adj_ns_incr_frac_0,
+
+    // --------------------------------------------------------------------------
+    // Hardware Servo Source 1 — Capture and Adjustment
+    // (e.g. HA1588 hardware servo)
+    // --------------------------------------------------------------------------
+    input  wire                     hw_capture_1,
+    output wire             [47:0]  hw_cap_seconds_1_o,
+    output wire             [29:0]  hw_cap_nanoseconds_1_o,
+    output wire   [SYS_DATA_W-1:0]  hw_cap_sub_nanoseconds_1_o,
+    input  wire                     hw_set_time_1,
+    input  wire             [47:0]  hw_set_seconds_1,
+    input  wire             [29:0]  hw_set_nanoseconds_1,
+    input  wire                     hw_adj_valid_1,
+    input  wire   [SYS_DATA_W-1:0]  hw_adj_ns_incr_frac_1,
+
+    // --------------------------------------------------------------------------
+    // Servo Status Inputs (from external servo)
+    // --------------------------------------------------------------------------
+    input  wire                     servo_locked,
+    input  wire                     servo_phase_step_active,
 
     // --------------------------------------------------------------------------
     // Ethernet PTP Capture Inputs (from PTP event detector in Ethernet subsystem)
@@ -138,20 +170,31 @@ module PHC_AHB #(
         .pready          (apb_pready),
         .pslverr         (apb_pslverr),
 
-        // Hardware capture
-        .hw_capture      (hw_capture),
+        // Hardware servo source 0
+        .hw_capture_0_i             (hw_capture_0),
+        .hw_cap_seconds_0_o         (hw_cap_seconds_0_o),
+        .hw_cap_nanoseconds_0_o     (hw_cap_nanoseconds_0_o),
+        .hw_cap_sub_nanoseconds_0_o (hw_cap_sub_nanoseconds_0_o),
+        .hw_set_time_0_i            (hw_set_time_0),
+        .hw_set_seconds_0_i         (hw_set_seconds_0),
+        .hw_set_nanoseconds_0_i     (hw_set_nanoseconds_0),
+        .hw_adj_valid_0_i           (hw_adj_valid_0),
+        .hw_adj_ns_incr_frac_0_i    (hw_adj_ns_incr_frac_0),
 
-        // Hardware capture outputs (not used at AHB level — access via APB regs)
-        .hw_cap_seconds_o        (),
-        .hw_cap_nanoseconds_o    (),
-        .hw_cap_sub_nanoseconds_o(),
+        // Hardware servo source 1
+        .hw_capture_1_i             (hw_capture_1),
+        .hw_cap_seconds_1_o         (hw_cap_seconds_1_o),
+        .hw_cap_nanoseconds_1_o     (hw_cap_nanoseconds_1_o),
+        .hw_cap_sub_nanoseconds_1_o (hw_cap_sub_nanoseconds_1_o),
+        .hw_set_time_1_i            (hw_set_time_1),
+        .hw_set_seconds_1_i         (hw_set_seconds_1),
+        .hw_set_nanoseconds_1_i     (hw_set_nanoseconds_1),
+        .hw_adj_valid_1_i           (hw_adj_valid_1),
+        .hw_adj_ns_incr_frac_1_i    (hw_adj_ns_incr_frac_1),
 
-        // Hardware servo adjustment (tied off — not used at AHB level)
-        .hw_set_time_i       (1'b0),
-        .hw_set_seconds_i    (48'b0),
-        .hw_set_nanoseconds_i(30'b0),
-        .hw_adj_valid_i      (1'b0),
-        .hw_adj_ns_incr_frac_i({SYS_DATA_W{1'b0}}),
+        // Servo status
+        .servo_locked_i             (servo_locked),
+        .servo_phase_step_active_i  (servo_phase_step_active),
 
         // Ethernet PTP capture
         .eth_rx_capture  (eth_rx_capture),

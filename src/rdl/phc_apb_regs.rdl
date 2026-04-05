@@ -1,0 +1,390 @@
+// -----------------------------------------------------------------------------
+// SoCLabs PTP Hardware Clock — SystemRDL Register Description
+//
+// Describes the full APB register map for the PHC IP.
+// Matches the implementation in src/rtl/phc_apb_regs.sv.
+//
+// A joint work commissioned on behalf of SoC Labs, under Arm Academic Access license.
+//
+// Contributors
+//
+// David Mapstone (d.a.mapstone@soton.ac.uk)
+//
+// Copyright 2026, SoC Labs (www.soclabs.org)
+// -----------------------------------------------------------------------------
+
+addrmap phc_apb_regs {
+    name = "PHC APB Register Map";
+    desc = "PTP Hardware Clock configuration, status, capture, alarm, and servo registers.
+            Accessible via an APB slave port (directly or through an AHB-to-APB bridge).";
+
+    default hw   = na;
+    default reset = 0;
+
+    // =========================================================================
+    // Region 0: Core Configuration (0x000–0x01C)
+    // =========================================================================
+
+    reg ctrl_reg {
+        name = "CTRL";
+        desc = "Clock control register.";
+
+        field {} EN[0:0] = 0;
+        EN->desc = "Clock enable. 1 = clock core is running.";
+
+        field {} SET_TIME[1:1] = 0;
+        SET_TIME->desc = "Write-1-to-set, self-clearing. Loads SET_SECONDS/SET_NANOSECONDS into the clock core.";
+        SET_TIME->swmod;
+        SET_TIME->singlepulse;
+
+        field {} CAPTURE[2:2] = 0;
+        CAPTURE->desc = "Write-1-to-set, self-clearing. Triggers a software time capture.";
+        CAPTURE->swmod;
+        CAPTURE->singlepulse;
+    };
+
+    reg status_reg {
+        name = "STATUS";
+        desc = "Clock status register (read-only). PPS bit is clear-on-read.";
+
+        field {} RUNNING[0:0];
+        RUNNING->desc = "Reflects the current state of the clock enable (CTRL.EN).";
+        RUNNING->sw = r;
+        RUNNING->hw = w;
+
+        field {} PPS[1:1];
+        PPS->desc = "Sticky PPS indicator. Set by the clock core on each PPS event, cleared on read.";
+        PPS->sw = r;
+        PPS->hw = w;
+        PPS->onread = rclr;
+
+        field {} ALARM_HIT[2:2];
+        ALARM_HIT->desc = "Alarm match status. High when the armed alarm time matches the current time.";
+        ALARM_HIT->sw = r;
+        ALARM_HIT->hw = w;
+    };
+
+    reg ns_incr_reg {
+        name = "NS_INCR";
+        desc = "Nanosecond increment per clock cycle (integer part).";
+
+        field {} NS_INCR[7:0] = 0x04;
+        NS_INCR->desc = "Integer nanoseconds added each clock cycle. Default 4 (for 250 MHz).";
+    };
+
+    reg ns_incr_frac_reg {
+        name = "NS_INCR_FRAC";
+        desc = "Sub-nanosecond fractional increment per clock cycle.";
+
+        field {} NS_INCR_FRAC[31:0] = 0;
+        NS_INCR_FRAC->desc = "Fractional nanosecond increment (32-bit unsigned). Accumulated each cycle; overflow adds 1 ns.";
+    };
+
+    reg seconds_lo_reg {
+        name = "SET_SECONDS_LO";
+        desc = "Seconds value to load — lower 32 bits.";
+
+        field {} SECONDS_LO[31:0] = 0;
+    };
+
+    reg seconds_hi_reg {
+        name = "SET_SECONDS_HI";
+        desc = "Seconds value to load — upper 16 bits.";
+
+        field {} SECONDS_HI[15:0] = 0;
+    };
+
+    reg nanoseconds_reg {
+        name = "SET_NANOSECONDS";
+        desc = "Nanoseconds value to load (0–999,999,999).";
+
+        field {} NANOSECONDS[29:0] = 0;
+    };
+
+    reg int_en_reg {
+        name = "INT_EN";
+        desc = "Interrupt enable register.";
+
+        field {} PPS_IRQ_EN[0:0] = 0;
+        PPS_IRQ_EN->desc = "Enable PPS interrupt output.";
+
+        field {} ALARM_IRQ_EN[1:1] = 0;
+        ALARM_IRQ_EN->desc = "Enable alarm interrupt output.";
+    };
+
+    // Instantiate Region 0
+    ctrl_reg            CTRL             @ 0x000;
+    status_reg          STATUS           @ 0x004;
+    ns_incr_reg         NS_INCR          @ 0x008;
+    ns_incr_frac_reg    NS_INCR_FRAC     @ 0x00C;
+    seconds_lo_reg      SET_SECONDS_LO   @ 0x010;
+    seconds_hi_reg      SET_SECONDS_HI   @ 0x014;
+    nanoseconds_reg     SET_NANOSECONDS  @ 0x018;
+    int_en_reg          INT_EN           @ 0x01C;
+
+    // =========================================================================
+    // Region 1: Software Capture and Alarm (0x020–0x03C)
+    // =========================================================================
+
+    reg cap_seconds_lo_reg {
+        name = "CAP_SECONDS_LO";
+        desc = "Software-captured seconds — lower 32 bits (read-only).";
+
+        field {} SECONDS_LO[31:0];
+        SECONDS_LO->sw = r;
+        SECONDS_LO->hw = w;
+    };
+
+    reg cap_seconds_hi_reg {
+        name = "CAP_SECONDS_HI";
+        desc = "Software-captured seconds — upper 16 bits (read-only).";
+
+        field {} SECONDS_HI[15:0];
+        SECONDS_HI->sw = r;
+        SECONDS_HI->hw = w;
+    };
+
+    reg cap_nanoseconds_reg {
+        name = "CAP_NANOSECONDS";
+        desc = "Software-captured nanoseconds (read-only).";
+
+        field {} NANOSECONDS[29:0];
+        NANOSECONDS->sw = r;
+        NANOSECONDS->hw = w;
+    };
+
+    reg cap_ns_frac_reg {
+        name = "CAP_NS_FRAC";
+        desc = "Software-captured sub-nanoseconds (read-only).";
+
+        field {} NS_FRAC[31:0];
+        NS_FRAC->sw = r;
+        NS_FRAC->hw = w;
+    };
+
+    reg alarm_seconds_lo_reg {
+        name = "ALARM_SECONDS_LO";
+        desc = "Alarm target seconds — lower 32 bits.";
+
+        field {} SECONDS_LO[31:0] = 0;
+    };
+
+    reg alarm_seconds_hi_reg {
+        name = "ALARM_SECONDS_HI";
+        desc = "Alarm target seconds — upper 16 bits.";
+
+        field {} SECONDS_HI[15:0] = 0;
+    };
+
+    reg alarm_nanoseconds_reg {
+        name = "ALARM_NANOSECONDS";
+        desc = "Alarm target nanoseconds (0–999,999,999).";
+
+        field {} NANOSECONDS[29:0] = 0;
+    };
+
+    reg alarm_ctrl_reg {
+        name = "ALARM_CTRL";
+        desc = "Alarm control register.";
+
+        field {} ARM[0:0] = 0;
+        ARM->desc = "Arm the alarm. When armed, alarm_hit asserts when time matches the alarm target.";
+
+        field {} AUTO_DISARM[1:1] = 0;
+        AUTO_DISARM->desc = "When set, ARM is automatically cleared on alarm hit (one-shot mode).";
+    };
+
+    // Instantiate Region 1
+    cap_seconds_lo_reg   CAP_SECONDS_LO   @ 0x020;
+    cap_seconds_hi_reg   CAP_SECONDS_HI   @ 0x024;
+    cap_nanoseconds_reg  CAP_NANOSECONDS  @ 0x028;
+    cap_ns_frac_reg      CAP_NS_FRAC      @ 0x02C;
+    alarm_seconds_lo_reg ALARM_SECONDS_LO @ 0x030;
+    alarm_seconds_hi_reg ALARM_SECONDS_HI @ 0x034;
+    alarm_nanoseconds_reg ALARM_NANOSECONDS @ 0x038;
+    alarm_ctrl_reg       ALARM_CTRL       @ 0x03C;
+
+    // =========================================================================
+    // Region 2: Hardware Capture (0x040–0x04C)
+    // =========================================================================
+
+    reg hw_cap_seconds_lo_reg {
+        name = "HW_CAP_SECONDS_LO";
+        desc = "Hardware-captured seconds — lower 32 bits (read-only).
+                Latched on the selected hardware capture source edge.";
+
+        field {} SECONDS_LO[31:0];
+        SECONDS_LO->sw = r;
+        SECONDS_LO->hw = w;
+    };
+
+    reg hw_cap_seconds_hi_reg {
+        name = "HW_CAP_SECONDS_HI";
+        desc = "Hardware-captured seconds — upper 16 bits (read-only).";
+
+        field {} SECONDS_HI[15:0];
+        SECONDS_HI->sw = r;
+        SECONDS_HI->hw = w;
+    };
+
+    reg hw_cap_nanoseconds_reg {
+        name = "HW_CAP_NANOSECONDS";
+        desc = "Hardware-captured nanoseconds (read-only).";
+
+        field {} NANOSECONDS[29:0];
+        NANOSECONDS->sw = r;
+        NANOSECONDS->hw = w;
+    };
+
+    reg hw_cap_ns_frac_reg {
+        name = "HW_CAP_NS_FRAC";
+        desc = "Hardware-captured sub-nanoseconds (read-only).";
+
+        field {} NS_FRAC[31:0];
+        NS_FRAC->sw = r;
+        NS_FRAC->hw = w;
+    };
+
+    // Instantiate Region 2
+    hw_cap_seconds_lo_reg  HW_CAP_SECONDS_LO  @ 0x040;
+    hw_cap_seconds_hi_reg  HW_CAP_SECONDS_HI  @ 0x044;
+    hw_cap_nanoseconds_reg HW_CAP_NANOSECONDS @ 0x048;
+    hw_cap_ns_frac_reg     HW_CAP_NS_FRAC     @ 0x04C;
+
+    // =========================================================================
+    // Region 3: Ethernet PTP RX Capture (0x060–0x06C)
+    // =========================================================================
+
+    reg eth_rx_cap_seconds_lo_reg {
+        name = "ETH_RX_CAP_SECONDS_LO";
+        desc = "Ethernet RX PTP captured seconds — lower 32 bits (read-only).
+                Latched on eth_rx_capture edge.";
+
+        field {} SECONDS_LO[31:0];
+        SECONDS_LO->sw = r;
+        SECONDS_LO->hw = w;
+    };
+
+    reg eth_rx_cap_seconds_hi_reg {
+        name = "ETH_RX_CAP_SECONDS_HI";
+        desc = "Ethernet RX PTP captured seconds — upper 16 bits (read-only).";
+
+        field {} SECONDS_HI[15:0];
+        SECONDS_HI->sw = r;
+        SECONDS_HI->hw = w;
+    };
+
+    reg eth_rx_cap_nanoseconds_reg {
+        name = "ETH_RX_CAP_NANOSECONDS";
+        desc = "Ethernet RX PTP captured nanoseconds (read-only).";
+
+        field {} NANOSECONDS[29:0];
+        NANOSECONDS->sw = r;
+        NANOSECONDS->hw = w;
+    };
+
+    reg eth_rx_cap_ns_frac_reg {
+        name = "ETH_RX_CAP_NS_FRAC";
+        desc = "Ethernet RX PTP captured sub-nanoseconds (read-only).";
+
+        field {} NS_FRAC[31:0];
+        NS_FRAC->sw = r;
+        NS_FRAC->hw = w;
+    };
+
+    // Instantiate Region 3
+    eth_rx_cap_seconds_lo_reg  ETH_RX_CAP_SECONDS_LO  @ 0x060;
+    eth_rx_cap_seconds_hi_reg  ETH_RX_CAP_SECONDS_HI  @ 0x064;
+    eth_rx_cap_nanoseconds_reg ETH_RX_CAP_NANOSECONDS @ 0x068;
+    eth_rx_cap_ns_frac_reg     ETH_RX_CAP_NS_FRAC     @ 0x06C;
+
+    // =========================================================================
+    // Region 4: Ethernet PTP TX Capture (0x080–0x08C)
+    // =========================================================================
+
+    reg eth_tx_cap_seconds_lo_reg {
+        name = "ETH_TX_CAP_SECONDS_LO";
+        desc = "Ethernet TX PTP captured seconds — lower 32 bits (read-only).
+                Latched on eth_tx_capture edge.";
+
+        field {} SECONDS_LO[31:0];
+        SECONDS_LO->sw = r;
+        SECONDS_LO->hw = w;
+    };
+
+    reg eth_tx_cap_seconds_hi_reg {
+        name = "ETH_TX_CAP_SECONDS_HI";
+        desc = "Ethernet TX PTP captured seconds — upper 16 bits (read-only).";
+
+        field {} SECONDS_HI[15:0];
+        SECONDS_HI->sw = r;
+        SECONDS_HI->hw = w;
+    };
+
+    reg eth_tx_cap_nanoseconds_reg {
+        name = "ETH_TX_CAP_NANOSECONDS";
+        desc = "Ethernet TX PTP captured nanoseconds (read-only).";
+
+        field {} NANOSECONDS[29:0];
+        NANOSECONDS->sw = r;
+        NANOSECONDS->hw = w;
+    };
+
+    reg eth_tx_cap_ns_frac_reg {
+        name = "ETH_TX_CAP_NS_FRAC";
+        desc = "Ethernet TX PTP captured sub-nanoseconds (read-only).";
+
+        field {} NS_FRAC[31:0];
+        NS_FRAC->sw = r;
+        NS_FRAC->hw = w;
+    };
+
+    // Instantiate Region 4
+    eth_tx_cap_seconds_lo_reg  ETH_TX_CAP_SECONDS_LO  @ 0x080;
+    eth_tx_cap_seconds_hi_reg  ETH_TX_CAP_SECONDS_HI  @ 0x084;
+    eth_tx_cap_nanoseconds_reg ETH_TX_CAP_NANOSECONDS @ 0x088;
+    eth_tx_cap_ns_frac_reg     ETH_TX_CAP_NS_FRAC     @ 0x08C;
+
+    // =========================================================================
+    // Region 5: Servo Configuration (0x0A0–0x0A8)
+    // =========================================================================
+
+    reg servo_ctrl_reg {
+        name = "SERVO_CTRL";
+        desc = "Servo source selection and HA1588 enable.";
+
+        field {} SRC_SEL[0:0] = 0;
+        SRC_SEL->desc = "Servo source select. 0 = external source 0 (e.g. TideLink PTP), 1 = source 1 (e.g. HA1588 servo).";
+
+        field {} HA1588_SERVO_EN[1:1] = 0;
+        HA1588_SERVO_EN->desc = "Enable the HA1588 hardware servo.";
+    };
+
+    reg sync_interval_reg {
+        name = "SYNC_INTERVAL";
+        desc = "PTP sync interval in nanoseconds.";
+
+        field {} SYNC_INTERVAL[29:0] = 30'h3B9AC9FF;
+        SYNC_INTERVAL->desc = "Sync interval in nanoseconds. Default 999,999,999 (~1 Hz).";
+    };
+
+    reg servo_status_reg {
+        name = "SERVO_STATUS";
+        desc = "Servo status (read-only).";
+
+        field {} LOCKED[0:0];
+        LOCKED->desc = "Servo locked indicator. High when the servo has achieved lock.";
+        LOCKED->sw = r;
+        LOCKED->hw = w;
+
+        field {} PHASE_STEP_ACTIVE[1:1];
+        PHASE_STEP_ACTIVE->desc = "Phase step active indicator. High during a phase step correction.";
+        PHASE_STEP_ACTIVE->sw = r;
+        PHASE_STEP_ACTIVE->hw = w;
+    };
+
+    // Instantiate Region 5
+    servo_ctrl_reg     SERVO_CTRL     @ 0x0A0;
+    sync_interval_reg  SYNC_INTERVAL  @ 0x0A4;
+    servo_status_reg   SERVO_STATUS   @ 0x0A8;
+};

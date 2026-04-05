@@ -79,24 +79,35 @@ module test_top;
     .pready          (apb_if.pready),
     .pslverr         (apb_if.pslverr),
 
-    // Hardware capture
-    .hw_capture      (apb_if.hw_capture),
+    // Hardware servo source 0 (capture driven by testbench, adjustment tied off)
+    .hw_capture_0_i             (apb_if.hw_capture),
+    .hw_cap_seconds_0_o         (),
+    .hw_cap_nanoseconds_0_o     (),
+    .hw_cap_sub_nanoseconds_0_o (),
+    .hw_set_time_0_i            (1'b0),
+    .hw_set_seconds_0_i         (48'b0),
+    .hw_set_nanoseconds_0_i     (30'b0),
+    .hw_adj_valid_0_i           (1'b0),
+    .hw_adj_ns_incr_frac_0_i    (32'b0),
 
-    // Hardware capture outputs (not used in standalone UVM)
-    .hw_cap_seconds_o        (),
-    .hw_cap_nanoseconds_o    (),
-    .hw_cap_sub_nanoseconds_o(),
+    // Hardware servo source 1 (tied off in standalone UVM)
+    .hw_capture_1_i             (1'b0),
+    .hw_cap_seconds_1_o         (),
+    .hw_cap_nanoseconds_1_o     (),
+    .hw_cap_sub_nanoseconds_1_o (),
+    .hw_set_time_1_i            (1'b0),
+    .hw_set_seconds_1_i         (48'b0),
+    .hw_set_nanoseconds_1_i     (30'b0),
+    .hw_adj_valid_1_i           (1'b0),
+    .hw_adj_ns_incr_frac_1_i    (32'b0),
 
-    // Hardware servo adjustment (tied off — not exercised in standalone PHC UVM)
-    .hw_set_time_i       (1'b0),
-    .hw_set_seconds_i    (48'b0),
-    .hw_set_nanoseconds_i(30'b0),
-    .hw_adj_valid_i      (1'b0),
-    .hw_adj_ns_incr_frac_i(32'b0),
+    // Servo status (driven by testbench)
+    .servo_locked_i             (apb_if.servo_locked),
+    .servo_phase_step_active_i  (apb_if.servo_phase_step_active),
 
-    // Ethernet PTP capture (tied off — not exercised in standalone PHC UVM)
-    .eth_rx_capture  (1'b0),
-    .eth_tx_capture  (1'b0),
+    // Ethernet PTP capture (driven by testbench)
+    .eth_rx_capture  (apb_if.eth_rx_capture),
+    .eth_tx_capture  (apb_if.eth_tx_capture),
 
     // Interrupts
     .pps_irq         (dut_pps_irq),

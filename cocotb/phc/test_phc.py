@@ -44,7 +44,26 @@ async def setup(dut):
     dut.pwrite.value  = 0
     dut.paddr.value   = 0
     dut.pwdata.value  = 0
-    dut.hw_capture.value = 0
+    # Servo source 0
+    dut.hw_capture_0_i.value = 0
+    dut.hw_set_time_0_i.value = 0
+    dut.hw_set_seconds_0_i.value = 0
+    dut.hw_set_nanoseconds_0_i.value = 0
+    dut.hw_adj_valid_0_i.value = 0
+    dut.hw_adj_ns_incr_frac_0_i.value = 0
+    # Servo source 1
+    dut.hw_capture_1_i.value = 0
+    dut.hw_set_time_1_i.value = 0
+    dut.hw_set_seconds_1_i.value = 0
+    dut.hw_set_nanoseconds_1_i.value = 0
+    dut.hw_adj_valid_1_i.value = 0
+    dut.hw_adj_ns_incr_frac_1_i.value = 0
+    # Servo status
+    dut.servo_locked_i.value = 0
+    dut.servo_phase_step_active_i.value = 0
+    # Ethernet PTP
+    dut.eth_rx_capture.value = 0
+    dut.eth_tx_capture.value = 0
 
 
 async def do_reset(dut):
@@ -351,9 +370,9 @@ async def test_top_13_hw_capture_integration(dut):
     await ClockCycles(dut.clk, 10)
 
     # Pulse hw_capture
-    dut.hw_capture.value = 1
+    dut.hw_capture_0_i.value = 1
     await RisingEdge(dut.clk)
-    dut.hw_capture.value = 0
+    dut.hw_capture_0_i.value = 0
     await ClockCycles(dut.clk, 2)
 
     # Read back HW capture registers
@@ -382,9 +401,9 @@ async def test_top_14_hw_capture_independent_of_sw_capture(dut):
     await ClockCycles(dut.clk, 30)
 
     # HW capture
-    dut.hw_capture.value = 1
+    dut.hw_capture_0_i.value = 1
     await RisingEdge(dut.clk)
-    dut.hw_capture.value = 0
+    dut.hw_capture_0_i.value = 0
     await ClockCycles(dut.clk, 2)
 
     hw_ns = await apb_read(dut, OFF_HW_CAP_NANOSECONDS)
@@ -411,9 +430,9 @@ async def test_top_15_hw_capture_sub_ns_frac(dut):
     await ClockCycles(dut.clk, 10)
 
     # HW capture
-    dut.hw_capture.value = 1
+    dut.hw_capture_0_i.value = 1
     await RisingEdge(dut.clk)
-    dut.hw_capture.value = 0
+    dut.hw_capture_0_i.value = 0
     await ClockCycles(dut.clk, 2)
 
     frac = await apb_read(dut, OFF_HW_CAP_NS_FRAC)
@@ -430,9 +449,9 @@ async def test_top_16_hw_capture_holds_until_next_pulse(dut):
     await ClockCycles(dut.clk, 5)
 
     # First HW capture
-    dut.hw_capture.value = 1
+    dut.hw_capture_0_i.value = 1
     await RisingEdge(dut.clk)
-    dut.hw_capture.value = 0
+    dut.hw_capture_0_i.value = 0
     await ClockCycles(dut.clk, 2)
 
     ns1 = await apb_read(dut, OFF_HW_CAP_NANOSECONDS)

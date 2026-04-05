@@ -17,15 +17,25 @@ module tb_top #(
     output logic                    pready,
     output logic                    pslverr,
 
-    // Hardware capture input
-    input  logic                    hw_capture,
+    // Hardware servo source 0
+    input  logic                    hw_capture_0_i,
+    input  logic                    hw_set_time_0_i,
+    input  logic             [47:0] hw_set_seconds_0_i,
+    input  logic             [29:0] hw_set_nanoseconds_0_i,
+    input  logic                    hw_adj_valid_0_i,
+    input  logic [SYS_DATA_W-1:0]   hw_adj_ns_incr_frac_0_i,
 
-    // Hardware servo adjustment
-    input  logic                    hw_set_time_i,
-    input  logic             [47:0] hw_set_seconds_i,
-    input  logic             [29:0] hw_set_nanoseconds_i,
-    input  logic                    hw_adj_valid_i,
-    input  logic [SYS_DATA_W-1:0]   hw_adj_ns_incr_frac_i,
+    // Hardware servo source 1
+    input  logic                    hw_capture_1_i,
+    input  logic                    hw_set_time_1_i,
+    input  logic             [47:0] hw_set_seconds_1_i,
+    input  logic             [29:0] hw_set_nanoseconds_1_i,
+    input  logic                    hw_adj_valid_1_i,
+    input  logic [SYS_DATA_W-1:0]   hw_adj_ns_incr_frac_1_i,
+
+    // Servo status inputs
+    input  logic                    servo_locked_i,
+    input  logic                    servo_phase_step_active_i,
 
     // Ethernet PTP capture inputs
     input  logic                    eth_rx_capture,
@@ -38,6 +48,14 @@ module tb_top #(
     // PPS output
     output logic                    pps_out
 );
+
+    // HW capture outputs (exposed for cocotb observation)
+    wire [47:0]          hw_cap_seconds_0_o;
+    wire [29:0]          hw_cap_nanoseconds_0_o;
+    wire [SYS_DATA_W-1:0] hw_cap_sub_nanoseconds_0_o;
+    wire [47:0]          hw_cap_seconds_1_o;
+    wire [29:0]          hw_cap_nanoseconds_1_o;
+    wire [SYS_DATA_W-1:0] hw_cap_sub_nanoseconds_1_o;
 
     phc #(
         .SYS_DATA_W      (SYS_DATA_W),
@@ -54,17 +72,38 @@ module tb_top #(
         .prdata          (prdata),
         .pready          (pready),
         .pslverr         (pslverr),
-        .hw_capture      (hw_capture),
-        .hw_cap_seconds_o        (),
-        .hw_cap_nanoseconds_o    (),
-        .hw_cap_sub_nanoseconds_o(),
-        .hw_set_time_i       (hw_set_time_i),
-        .hw_set_seconds_i    (hw_set_seconds_i),
-        .hw_set_nanoseconds_i(hw_set_nanoseconds_i),
-        .hw_adj_valid_i      (hw_adj_valid_i),
-        .hw_adj_ns_incr_frac_i(hw_adj_ns_incr_frac_i),
+
+        // Servo source 0
+        .hw_capture_0_i             (hw_capture_0_i),
+        .hw_cap_seconds_0_o         (hw_cap_seconds_0_o),
+        .hw_cap_nanoseconds_0_o     (hw_cap_nanoseconds_0_o),
+        .hw_cap_sub_nanoseconds_0_o (hw_cap_sub_nanoseconds_0_o),
+        .hw_set_time_0_i            (hw_set_time_0_i),
+        .hw_set_seconds_0_i         (hw_set_seconds_0_i),
+        .hw_set_nanoseconds_0_i     (hw_set_nanoseconds_0_i),
+        .hw_adj_valid_0_i           (hw_adj_valid_0_i),
+        .hw_adj_ns_incr_frac_0_i    (hw_adj_ns_incr_frac_0_i),
+
+        // Servo source 1
+        .hw_capture_1_i             (hw_capture_1_i),
+        .hw_cap_seconds_1_o         (hw_cap_seconds_1_o),
+        .hw_cap_nanoseconds_1_o     (hw_cap_nanoseconds_1_o),
+        .hw_cap_sub_nanoseconds_1_o (hw_cap_sub_nanoseconds_1_o),
+        .hw_set_time_1_i            (hw_set_time_1_i),
+        .hw_set_seconds_1_i         (hw_set_seconds_1_i),
+        .hw_set_nanoseconds_1_i     (hw_set_nanoseconds_1_i),
+        .hw_adj_valid_1_i           (hw_adj_valid_1_i),
+        .hw_adj_ns_incr_frac_1_i    (hw_adj_ns_incr_frac_1_i),
+
+        // Servo status
+        .servo_locked_i             (servo_locked_i),
+        .servo_phase_step_active_i  (servo_phase_step_active_i),
+
+        // Ethernet PTP capture
         .eth_rx_capture  (eth_rx_capture),
         .eth_tx_capture  (eth_tx_capture),
+
+        // IRQs and PPS
         .pps_irq         (pps_irq),
         .alarm_irq       (alarm_irq),
         .pps_out         (pps_out)

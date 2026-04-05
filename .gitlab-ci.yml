@@ -19,6 +19,8 @@ variables:
   RTLA_HOME: /eda/synopsys/2022-23/RHELx86/RTL-ARCH_2022.12
   # Cadence Xcelium (provides HAL linter)
   XCELIUM_HOME: /eda/cadence/xcelium
+  # Synopsys SpyGlass (CDC lint)
+  SPYGLASS_HOME: /eda/synopsys/2022-23/RHELx86/SPYGLASS_2022.06-SP2/SPYGLASS_HOME
   # ARM CMSDK — uses ARM_IP_LIBRARY_PATH env var set on runner
   CMSDK_DIR: "/research/AAA/ip_library/Corstone-101/BP210-r1p1-00rel0/BP210-BU-00000-r1p1-00rel0"
 
@@ -76,6 +78,7 @@ preflight:
       check_dir "VCS_HOME"      "$VCS_HOME"
       check_dir "VERDI_HOME"    "$VERDI_HOME"
       check_dir "XCELIUM_HOME"  "$XCELIUM_HOME"
+      check_dir "SPYGLASS_HOME" "$SPYGLASS_HOME"
       check_dir "RTLA_HOME"     "$RTLA_HOME"
 
       echo ""
@@ -89,8 +92,9 @@ preflight:
 
       echo ""
       echo "── Tool Binaries (with PATH set) ───────"
-      export PATH="$VCS_HOME/bin:$VERDI_HOME/bin:$XCELIUM_HOME/tools/bin:$RTLA_HOME/bin:$PATH"
+      export PATH="$VCS_HOME/bin:$VERDI_HOME/bin:$XCELIUM_HOME/tools/bin:$RTLA_HOME/bin:$SPYGLASS_HOME/bin:$PATH"
       check_bin "vcs"             "vcs"
+      check_bin "spyglass"        "spyglass"
       check_bin "hal"             "hal"
       check_bin "python3"         "python3"
       check_bin "cocotb-config"   "cocotb-config"
@@ -127,6 +131,31 @@ hal-lint:
     paths:
       - "*_hal.log"
       - "*_hal.xml"
+    expire_in: 30 days
+
+spyglass-cdc:
+  stage: lint
+  needs: [clone, preflight]
+  tags:
+    - vcs
+  before_script:
+    - export PATH="$SPYGLASS_HOME/bin:$PATH"
+    - export PHC_HOME="$WORK_DIR"
+    - export CMSDK_DIR="$CMSDK_DIR"
+  script:
+    - echo "SpyGlass version:" && spyglass -batch -tcl "puts [get_tool_info version]; exit" 2>&1 | tail -1 || true
+    # CDC lint PHC_AHB (AHB wrapper, single-clock validation)
+    - make -C "$WORK_DIR/cdc" cdc MODULE=phc_ahb SPYGLASS_HOME="$SPYGLASS_HOME"
+    # CDC lint phc (APB top-level, single-clock validation)
+    - make -C "$WORK_DIR/cdc" cdc MODULE=phc SPYGLASS_HOME="$SPYGLASS_HOME"
+  after_script:
+    - mkdir -p spyglass_cdc
+    - cp "$WORK_DIR/cdc/"*_cdc_summary.rpt spyglass_cdc/ 2>/dev/null || true
+    - cp -r "$WORK_DIR/cdc/"*_spyglass/cdc_verify/spyglass_reports spyglass_cdc/ 2>/dev/null || true
+  artifacts:
+    when: always
+    paths:
+      - spyglass_cdc/
     expire_in: 30 days
 
 # ── Verification ─────────────────────────────────────────────────────────

@@ -1,0 +1,18 @@
+#-----------------------------------------------------------------------------
+# SoCLabs PTP Hardware Clock — SpyGlass CDC Waivers
+#
+# The PHC is a single-clock-domain design so CDC violations should be
+# rare.  This file suppresses noise from third-party IP only.
+#
+# Contributors
+#
+# David Mapstone (d.a.mapstone@soton.ac.uk)
+#
+# Copyright 2026, SoC Labs (www.soclabs.org)
+#-----------------------------------------------------------------------------
+
+# ============================================================================
+# Third-party IP: ARM CMSDK
+# ============================================================================
+
+waiver -rule {*} -module {cmsdk_ahb_to_apb} -comment "ARM CMSDK — single-clock AHB-to-APB bridge"

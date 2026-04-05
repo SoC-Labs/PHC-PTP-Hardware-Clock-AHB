@@ -1,0 +1,30 @@
+#-----------------------------------------------------------------------------
+# SoCLabs PTP Hardware Clock — SpyGlass CDC Design Constraints
+# Target: PHC_AHB (AHB wrapper with servo source mux)
+#
+# The PHC is a single-clock-domain design.  All logic runs on hclk.
+# External servo/capture interfaces are expected to be synchronised by
+# the integrating subsystem (e.g. tidelink_phc_cdc).  Running CDC lint
+# validates no accidental async paths exist within the PHC itself.
+#
+# Contributors
+#
+# David Mapstone (d.a.mapstone@soton.ac.uk)
+#
+# Copyright 2026, SoC Labs (www.soclabs.org)
+#-----------------------------------------------------------------------------
+
+current_design PHC_AHB
+
+# ============================================================================
+# Clock Definitions
+# ============================================================================
+
+# Single system clock — drives all logic (AHB, APB regs, clock core)
+clock -name hclk -domain hclk_domain -period 4.0 [get_ports hclk]
+
+# ============================================================================
+# Reset Definitions
+# ============================================================================
+
+reset -name hresetn -value 0 [get_ports hresetn]

@@ -1,0 +1,27 @@
+#-----------------------------------------------------------------------------
+# SoCLabs PTP Hardware Clock — SpyGlass CDC Design Constraints
+# Target: phc (APB top-level with servo source mux)
+#
+# Single-clock-domain design.  All logic runs on clk.
+#
+# Contributors
+#
+# David Mapstone (d.a.mapstone@soton.ac.uk)
+#
+# Copyright 2026, SoC Labs (www.soclabs.org)
+#-----------------------------------------------------------------------------
+
+current_design phc
+
+# ============================================================================
+# Clock Definitions
+# ============================================================================
+
+# Single system clock — drives all logic (APB regs, clock core, servo mux)
+clock -name clk -domain clk_domain -period 4.0 [get_ports clk]
+
+# ============================================================================
+# Reset Definitions
+# ============================================================================
+
+reset -name resetn -value 0 [get_ports resetn]

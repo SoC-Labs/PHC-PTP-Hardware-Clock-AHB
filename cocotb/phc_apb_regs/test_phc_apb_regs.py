@@ -36,6 +36,18 @@ OFF_HW_CAP_SECONDS_HI   = 0x044
 OFF_HW_CAP_NANOSECONDS  = 0x048
 OFF_HW_CAP_NS_FRAC      = 0x04C
 
+# Register offsets — Region 3 (Ethernet PTP RX Capture)
+OFF_ETH_RX_CAP_SECONDS_LO   = 0x060
+OFF_ETH_RX_CAP_SECONDS_HI   = 0x064
+OFF_ETH_RX_CAP_NANOSECONDS  = 0x068
+OFF_ETH_RX_CAP_NS_FRAC      = 0x06C
+
+# Register offsets — Region 4 (Ethernet PTP TX Capture)
+OFF_ETH_TX_CAP_SECONDS_LO   = 0x080
+OFF_ETH_TX_CAP_SECONDS_HI   = 0x084
+OFF_ETH_TX_CAP_NANOSECONDS  = 0x088
+OFF_ETH_TX_CAP_NS_FRAC      = 0x08C
+
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -56,6 +68,14 @@ async def setup(dut):
     dut.hw_cap_seconds.value      = 0
     dut.hw_cap_nanoseconds.value  = 0
     dut.hw_cap_sub_nanoseconds.value = 0
+    dut.eth_rx_capture.value      = 0
+    dut.eth_tx_capture.value      = 0
+    dut.eth_rx_cap_seconds.value  = 0
+    dut.eth_rx_cap_nanoseconds.value = 0
+    dut.eth_rx_cap_sub_nanoseconds.value = 0
+    dut.eth_tx_cap_seconds.value  = 0
+    dut.eth_tx_cap_nanoseconds.value = 0
+    dut.eth_tx_cap_sub_nanoseconds.value = 0
     dut.pps.value               = 0
 
 
@@ -536,3 +556,163 @@ async def test_apb_30_hw_cap_regs_read_only(dut):
 
     val = await apb_read(dut, OFF_HW_CAP_NS_FRAC)
     assert val == 200
+
+
+# ── Region 3: Ethernet PTP RX Capture Tests ────────────────────────────────
+
+
+@cocotb.test()
+async def test_apb_31_eth_rx_cap_seconds_lo(dut):
+    """APB-31: ETH_RX_CAP_SECONDS_LO reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_rx_cap_seconds.value = 0x0000_DEAD_BEEF
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_ETH_RX_CAP_SECONDS_LO)
+    assert val == 0xDEAD_BEEF
+
+
+@cocotb.test()
+async def test_apb_32_eth_rx_cap_seconds_hi(dut):
+    """APB-32: ETH_RX_CAP_SECONDS_HI reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_rx_cap_seconds.value = 0xABCD_0000_0000
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_ETH_RX_CAP_SECONDS_HI)
+    assert val == 0xABCD
+
+
+@cocotb.test()
+async def test_apb_33_eth_rx_cap_nanoseconds(dut):
+    """APB-33: ETH_RX_CAP_NANOSECONDS reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_rx_cap_nanoseconds.value = 123_456_789
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_ETH_RX_CAP_NANOSECONDS)
+    assert val == 123_456_789
+
+
+@cocotb.test()
+async def test_apb_34_eth_rx_cap_ns_frac(dut):
+    """APB-34: ETH_RX_CAP_NS_FRAC reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_rx_cap_sub_nanoseconds.value = 0xCAFE_BABE
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_ETH_RX_CAP_NS_FRAC)
+    assert val == 0xCAFE_BABE
+
+
+@cocotb.test()
+async def test_apb_35_eth_rx_cap_read_only(dut):
+    """APB-35: ETH RX capture registers are read-only."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_rx_cap_seconds.value = 99
+    dut.eth_rx_cap_nanoseconds.value = 500
+    dut.eth_rx_cap_sub_nanoseconds.value = 700
+    await ClockCycles(dut.clk, 1)
+
+    await apb_write(dut, OFF_ETH_RX_CAP_SECONDS_LO, 0xFFFF_FFFF)
+    await apb_write(dut, OFF_ETH_RX_CAP_NANOSECONDS, 999_999_999)
+    await apb_write(dut, OFF_ETH_RX_CAP_NS_FRAC, 0xFFFF_FFFF)
+
+    val = await apb_read(dut, OFF_ETH_RX_CAP_SECONDS_LO)
+    assert val == 99, f"ETH_RX_CAP_SECONDS_LO should be read-only, got {val}"
+
+    val = await apb_read(dut, OFF_ETH_RX_CAP_NANOSECONDS)
+    assert val == 500
+
+    val = await apb_read(dut, OFF_ETH_RX_CAP_NS_FRAC)
+    assert val == 700
+
+
+# ── Region 4: Ethernet PTP TX Capture Tests ────────────────────────────────
+
+
+@cocotb.test()
+async def test_apb_36_eth_tx_cap_seconds_lo(dut):
+    """APB-36: ETH_TX_CAP_SECONDS_LO reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_tx_cap_seconds.value = 0x0000_1234_5678
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_ETH_TX_CAP_SECONDS_LO)
+    assert val == 0x1234_5678
+
+
+@cocotb.test()
+async def test_apb_37_eth_tx_cap_seconds_hi(dut):
+    """APB-37: ETH_TX_CAP_SECONDS_HI reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_tx_cap_seconds.value = 0xFEDC_0000_0000
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_ETH_TX_CAP_SECONDS_HI)
+    assert val == 0xFEDC
+
+
+@cocotb.test()
+async def test_apb_38_eth_tx_cap_nanoseconds(dut):
+    """APB-38: ETH_TX_CAP_NANOSECONDS reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_tx_cap_nanoseconds.value = 987_654_321
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_ETH_TX_CAP_NANOSECONDS)
+    assert val == 987_654_321
+
+
+@cocotb.test()
+async def test_apb_39_eth_tx_cap_ns_frac(dut):
+    """APB-39: ETH_TX_CAP_NS_FRAC reflects sideband input."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_tx_cap_sub_nanoseconds.value = 0xBAAD_F00D
+    await ClockCycles(dut.clk, 1)
+
+    val = await apb_read(dut, OFF_ETH_TX_CAP_NS_FRAC)
+    assert val == 0xBAAD_F00D
+
+
+@cocotb.test()
+async def test_apb_40_eth_tx_cap_read_only(dut):
+    """APB-40: ETH TX capture registers are read-only."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.eth_tx_cap_seconds.value = 55
+    dut.eth_tx_cap_nanoseconds.value = 300
+    dut.eth_tx_cap_sub_nanoseconds.value = 400
+    await ClockCycles(dut.clk, 1)
+
+    await apb_write(dut, OFF_ETH_TX_CAP_SECONDS_LO, 0xFFFF_FFFF)
+    await apb_write(dut, OFF_ETH_TX_CAP_NANOSECONDS, 999_999_999)
+    await apb_write(dut, OFF_ETH_TX_CAP_NS_FRAC, 0xFFFF_FFFF)
+
+    val = await apb_read(dut, OFF_ETH_TX_CAP_SECONDS_LO)
+    assert val == 55, f"ETH_TX_CAP_SECONDS_LO should be read-only, got {val}"
+
+    val = await apb_read(dut, OFF_ETH_TX_CAP_NANOSECONDS)
+    assert val == 300
+
+    val = await apb_read(dut, OFF_ETH_TX_CAP_NS_FRAC)
+    assert val == 400

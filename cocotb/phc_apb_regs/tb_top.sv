@@ -30,6 +30,17 @@ module tb_top #(
     input  logic             [47:0] hw_cap_seconds,
     input  logic             [29:0] hw_cap_nanoseconds,
     input  logic [SYS_DATA_W-1:0]   hw_cap_sub_nanoseconds,
+
+    // Ethernet PTP capture inputs
+    input  logic                    eth_rx_capture,
+    input  logic                    eth_tx_capture,
+    input  logic             [47:0] eth_rx_cap_seconds,
+    input  logic             [29:0] eth_rx_cap_nanoseconds,
+    input  logic [SYS_DATA_W-1:0]   eth_rx_cap_sub_nanoseconds,
+    input  logic             [47:0] eth_tx_cap_seconds,
+    input  logic             [29:0] eth_tx_cap_nanoseconds,
+    input  logic [SYS_DATA_W-1:0]   eth_tx_cap_sub_nanoseconds,
+
     input  logic                    pps,
 
     // Outputs
@@ -77,6 +88,14 @@ module tb_top #(
         .hw_cap_seconds        (hw_cap_seconds),
         .hw_cap_nanoseconds    (hw_cap_nanoseconds),
         .hw_cap_sub_nanoseconds(hw_cap_sub_nanoseconds),
+        .eth_rx_capture            (eth_rx_capture),
+        .eth_tx_capture            (eth_tx_capture),
+        .eth_rx_cap_seconds        (eth_rx_cap_seconds),
+        .eth_rx_cap_nanoseconds    (eth_rx_cap_nanoseconds),
+        .eth_rx_cap_sub_nanoseconds(eth_rx_cap_sub_nanoseconds),
+        .eth_tx_cap_seconds        (eth_tx_cap_seconds),
+        .eth_tx_cap_nanoseconds    (eth_tx_cap_nanoseconds),
+        .eth_tx_cap_sub_nanoseconds(eth_tx_cap_sub_nanoseconds),
         .pps                (pps),
         .alarm_hit          (alarm_hit),
         .pps_irq            (pps_irq),

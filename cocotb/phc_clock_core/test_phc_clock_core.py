@@ -20,6 +20,8 @@ async def setup(dut):
     dut.set_time.value       = 0
     dut.capture.value        = 0
     dut.hw_capture.value     = 0
+    dut.eth_rx_capture.value = 0
+    dut.eth_tx_capture.value = 0
     dut.ns_incr.value        = 4  # 4 ns per cycle (250 MHz)
     dut.ns_incr_frac.value   = 0
     dut.set_seconds.value    = 0
@@ -430,3 +432,159 @@ async def test_clk_16_hw_capture_sub_nanoseconds(dut):
 
     hw_sub_ns = int(dut.hw_cap_sub_nanoseconds.value)
     assert hw_sub_ns != 0, "HW capture should latch non-zero sub_nanoseconds"
+
+
+# ── Ethernet PTP Capture Tests ──────────────────────────────────────────────
+
+
+@cocotb.test()
+async def test_clk_17_eth_rx_capture_snapshot(dut):
+    """CLK-17: eth_rx_capture pulse latches current time into ETH RX capture registers."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set a known time
+    dut.set_seconds.value     = 42
+    dut.set_nanoseconds.value = 500_000_000
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    # Ethernet RX capture
+    dut.eth_rx_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.eth_rx_capture.value = 0
+    await RisingEdge(dut.clk)
+
+    assert int(dut.eth_rx_cap_seconds.value) == 42
+    assert int(dut.eth_rx_cap_nanoseconds.value) == 500_000_000
+
+
+@cocotb.test()
+async def test_clk_18_eth_tx_capture_snapshot(dut):
+    """CLK-18: eth_tx_capture pulse latches current time into ETH TX capture registers."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set a known time
+    dut.set_seconds.value     = 77
+    dut.set_nanoseconds.value = 250_000_000
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    # Ethernet TX capture
+    dut.eth_tx_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.eth_tx_capture.value = 0
+    await RisingEdge(dut.clk)
+
+    assert int(dut.eth_tx_cap_seconds.value) == 77
+    assert int(dut.eth_tx_cap_nanoseconds.value) == 250_000_000
+
+
+@cocotb.test()
+async def test_clk_19_eth_captures_hold(dut):
+    """CLK-19: ETH capture registers hold until next pulse."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.set_seconds.value = 30
+    dut.set_nanoseconds.value = 100
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    # Capture both
+    dut.eth_rx_capture.value = 1
+    dut.eth_tx_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.eth_rx_capture.value = 0
+    dut.eth_tx_capture.value = 0
+    await RisingEdge(dut.clk)
+
+    rx_sec = int(dut.eth_rx_cap_seconds.value)
+    tx_sec = int(dut.eth_tx_cap_seconds.value)
+
+    # Enable and run clock — capture values should be unchanged
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 20)
+
+    assert int(dut.eth_rx_cap_seconds.value) == rx_sec
+    assert int(dut.eth_tx_cap_seconds.value) == tx_sec
+
+
+@cocotb.test()
+async def test_clk_20_eth_captures_independent(dut):
+    """CLK-20: ETH RX, ETH TX, HW, and SW captures are all independent."""
+    await setup(dut)
+    await do_reset(dut)
+
+    # Set time and enable
+    dut.set_seconds.value = 10
+    dut.set_nanoseconds.value = 100_000_000
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    dut.enable.value = 1
+    await RisingEdge(dut.clk)
+
+    # SW capture
+    dut.capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.capture.value = 0
+    await ClockCycles(dut.clk, 5)
+
+    # HW capture (later)
+    dut.hw_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.hw_capture.value = 0
+    await ClockCycles(dut.clk, 5)
+
+    # ETH RX capture (even later)
+    dut.eth_rx_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.eth_rx_capture.value = 0
+    await ClockCycles(dut.clk, 5)
+
+    # ETH TX capture (latest)
+    dut.eth_tx_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.eth_tx_capture.value = 0
+    await RisingEdge(dut.clk)
+
+    sw_ns  = int(dut.cap_nanoseconds.value)
+    hw_ns  = int(dut.hw_cap_nanoseconds.value)
+    rx_ns  = int(dut.eth_rx_cap_nanoseconds.value)
+    tx_ns  = int(dut.eth_tx_cap_nanoseconds.value)
+
+    # Each successive capture should be at a later time
+    assert hw_ns > sw_ns, "HW capture should be later than SW capture"
+    assert rx_ns > hw_ns, "ETH RX capture should be later than HW capture"
+    assert tx_ns > rx_ns, "ETH TX capture should be later than ETH RX capture"
+
+
+@cocotb.test()
+async def test_clk_21_eth_rx_capture_sub_nanoseconds(dut):
+    """CLK-21: ETH RX capture latches sub-nanosecond accumulator."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.ns_incr_frac.value = 0x3000_0000
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 5)
+
+    dut.eth_rx_capture.value = 1
+    await RisingEdge(dut.clk)
+    dut.eth_rx_capture.value = 0
+    await RisingEdge(dut.clk)
+
+    assert int(dut.eth_rx_cap_sub_nanoseconds.value) != 0, \
+        "ETH RX capture should latch non-zero sub_nanoseconds"

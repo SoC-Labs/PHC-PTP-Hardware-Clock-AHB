@@ -64,6 +64,20 @@ module phc_apb_regs #(
     input  logic             [29:0] hw_cap_nanoseconds,
     input  logic [SYS_DATA_W-1:0]   hw_cap_sub_nanoseconds,
 
+    // Ethernet PTP capture inputs (directly from external source)
+    input  logic                    eth_rx_capture,
+    input  logic                    eth_tx_capture,
+
+    // Ethernet PTP RX captured time inputs (from clock core)
+    input  logic             [47:0] eth_rx_cap_seconds,
+    input  logic             [29:0] eth_rx_cap_nanoseconds,
+    input  logic [SYS_DATA_W-1:0]   eth_rx_cap_sub_nanoseconds,
+
+    // Ethernet PTP TX captured time inputs (from clock core)
+    input  logic             [47:0] eth_tx_cap_seconds,
+    input  logic             [29:0] eth_tx_cap_nanoseconds,
+    input  logic [SYS_DATA_W-1:0]   eth_tx_cap_sub_nanoseconds,
+
     // PPS input (from clock core)
     input  logic                    pps,
 
@@ -98,15 +112,27 @@ module phc_apb_regs #(
     //   0x038: ALARM_NANOSECONDS(RW) - Alarm nanoseconds [29:0]
     //   0x03C: ALARM_CTRL       (RW) - [0]=ARM, [1]=AUTO_DISARM
     //
-    // Region 2 (paddr[6:5]=10): Hardware Capture Registers
+    // Region 2 (paddr[7:5]=010): Hardware Capture Registers
     //   0x040: HW_CAP_SECONDS_LO   (RO) - HW-captured seconds [31:0]
     //   0x044: HW_CAP_SECONDS_HI   (RO) - HW-captured seconds [47:32]
     //   0x048: HW_CAP_NANOSECONDS  (RO) - HW-captured nanoseconds [29:0]
     //   0x04C: HW_CAP_NS_FRAC      (RO) - HW-captured sub-nanoseconds [31:0]
+    //
+    // Region 3 (paddr[7:5]=011): Ethernet PTP RX Capture Registers
+    //   0x060: ETH_RX_CAP_SECONDS_LO   (RO) - ETH RX captured seconds [31:0]
+    //   0x064: ETH_RX_CAP_SECONDS_HI   (RO) - ETH RX captured seconds [47:32]
+    //   0x068: ETH_RX_CAP_NANOSECONDS  (RO) - ETH RX captured nanoseconds [29:0]
+    //   0x06C: ETH_RX_CAP_NS_FRAC      (RO) - ETH RX captured sub-nanoseconds [31:0]
+    //
+    // Region 4 (paddr[7:5]=100): Ethernet PTP TX Capture Registers
+    //   0x080: ETH_TX_CAP_SECONDS_LO   (RO) - ETH TX captured seconds [31:0]
+    //   0x084: ETH_TX_CAP_SECONDS_HI   (RO) - ETH TX captured seconds [47:32]
+    //   0x088: ETH_TX_CAP_NANOSECONDS  (RO) - ETH TX captured nanoseconds [29:0]
+    //   0x08C: ETH_TX_CAP_NS_FRAC      (RO) - ETH TX captured sub-nanoseconds [31:0]
     // -------------------------------------------------------------------------
 
-    // APB decode
-    wire [1:0] apb_region = paddr[6:5];
+    // APB decode — 3-bit region select (backward compatible: regions 0-2 unchanged)
+    wire [2:0] apb_region = paddr[7:5];
     wire apb_write  = psel && penable && pwrite;
     wire apb_read   = psel && penable && !pwrite;
 
@@ -131,7 +157,7 @@ module phc_apb_regs #(
             ctrl_set_time_r <= 1'b0;
             ctrl_capture_r  <= 1'b0;
 
-            if (apb_write && (apb_region == 2'b00) && paddr[4:2] == 3'h0) begin
+            if (apb_write && (apb_region == 3'b000) && paddr[4:2] == 3'h0) begin
                 ctrl_enable_r <= pwdata[0];
                 if (pwdata[1]) ctrl_set_time_r <= 1'b1;
                 if (pwdata[2]) ctrl_capture_r  <= 1'b1;
@@ -151,7 +177,7 @@ module phc_apb_regs #(
         if (!resetn) begin
             ns_incr_r      <= DEFAULT_NS_INCR;
             ns_incr_frac_r <= {SYS_DATA_W{1'b0}};
-        end else if (apb_write && (apb_region == 2'b00)) begin
+        end else if (apb_write && (apb_region == 3'b000)) begin
             case (paddr[4:2])
                 3'h2: ns_incr_r      <= pwdata[7:0];
                 3'h3: ns_incr_frac_r <= pwdata;
@@ -173,7 +199,7 @@ module phc_apb_regs #(
             set_seconds_lo_r  <= {SYS_DATA_W{1'b0}};
             set_seconds_hi_r  <= 16'b0;
             set_nanoseconds_r <= 30'b0;
-        end else if (apb_write && (apb_region == 2'b00)) begin
+        end else if (apb_write && (apb_region == 3'b000)) begin
             case (paddr[4:2])
                 3'h4: set_seconds_lo_r  <= pwdata;
                 3'h5: set_seconds_hi_r  <= pwdata[15:0];
@@ -191,7 +217,7 @@ module phc_apb_regs #(
         if (!resetn) begin
             int_en_pps   <= 1'b0;
             int_en_alarm <= 1'b0;
-        end else if (apb_write && (apb_region == 2'b00) && paddr[4:2] == 3'h7) begin
+        end else if (apb_write && (apb_region == 3'b000) && paddr[4:2] == 3'h7) begin
             int_en_pps   <= pwdata[0];
             int_en_alarm <= pwdata[1];
         end
@@ -217,7 +243,7 @@ module phc_apb_regs #(
             if (alarm_hit && alarm_auto_disarm_r)
                 alarm_arm_r <= 1'b0;
 
-            if (apb_write && (apb_region == 2'b01)) begin
+            if (apb_write && (apb_region == 3'b001)) begin
                 case (paddr[4:2])
                     3'h4: alarm_seconds_lo_r  <= pwdata;
                     3'h5: alarm_seconds_hi_r  <= pwdata[15:0];
@@ -249,7 +275,7 @@ module phc_apb_regs #(
             pps_sticky <= 1'b0;
         end else if (pps) begin
             pps_sticky <= 1'b1;
-        end else if (apb_read && paddr[6:5] == 2'b00 && paddr[4:2] == 3'h1) begin
+        end else if (apb_read && paddr[7:5] == 3'b000 && paddr[4:2] == 3'h1) begin
             // Clear on read of STATUS register
             pps_sticky <= 1'b0;
         end
@@ -265,7 +291,7 @@ module phc_apb_regs #(
     always_comb begin
         prdata = '0;
         case (apb_region)
-            2'b00: begin // Region 0: Configuration
+            3'b000: begin // Region 0: Configuration
                 case (paddr[4:2])
                     3'h0:    prdata = {{(SYS_DATA_W-3){1'b0}}, 1'b0, 1'b0, ctrl_enable_r};
                     3'h1:    prdata = {{(SYS_DATA_W-3){1'b0}}, alarm_hit, pps_sticky, ctrl_enable_r};
@@ -278,7 +304,7 @@ module phc_apb_regs #(
                     default: ;
                 endcase
             end
-            2'b01: begin // Region 1: Software Capture and Alarm
+            3'b001: begin // Region 1: Software Capture and Alarm
                 case (paddr[4:2])
                     3'h0:    prdata = cap_seconds[31:0];
                     3'h1:    prdata = {{(SYS_DATA_W-16){1'b0}}, cap_seconds[47:32]};
@@ -291,12 +317,30 @@ module phc_apb_regs #(
                     default: ;
                 endcase
             end
-            2'b10: begin // Region 2: Hardware Capture Registers
+            3'b010: begin // Region 2: Hardware Capture Registers
                 case (paddr[4:2])
                     3'h0:    prdata = hw_cap_seconds[31:0];
                     3'h1:    prdata = {{(SYS_DATA_W-16){1'b0}}, hw_cap_seconds[47:32]};
                     3'h2:    prdata = {{(SYS_DATA_W-30){1'b0}}, hw_cap_nanoseconds};
                     3'h3:    prdata = hw_cap_sub_nanoseconds;
+                    default: ;
+                endcase
+            end
+            3'b011: begin // Region 3: Ethernet PTP RX Capture Registers
+                case (paddr[4:2])
+                    3'h0:    prdata = eth_rx_cap_seconds[31:0];
+                    3'h1:    prdata = {{(SYS_DATA_W-16){1'b0}}, eth_rx_cap_seconds[47:32]};
+                    3'h2:    prdata = {{(SYS_DATA_W-30){1'b0}}, eth_rx_cap_nanoseconds};
+                    3'h3:    prdata = eth_rx_cap_sub_nanoseconds;
+                    default: ;
+                endcase
+            end
+            3'b100: begin // Region 4: Ethernet PTP TX Capture Registers
+                case (paddr[4:2])
+                    3'h0:    prdata = eth_tx_cap_seconds[31:0];
+                    3'h1:    prdata = {{(SYS_DATA_W-16){1'b0}}, eth_tx_cap_seconds[47:32]};
+                    3'h2:    prdata = {{(SYS_DATA_W-30){1'b0}}, eth_tx_cap_nanoseconds};
+                    3'h3:    prdata = eth_tx_cap_sub_nanoseconds;
                     default: ;
                 endcase
             end

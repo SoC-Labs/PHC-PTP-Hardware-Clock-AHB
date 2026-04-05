@@ -82,6 +82,10 @@ module test_top;
     // Hardware capture
     .hw_capture      (apb_if.hw_capture),
 
+    // Ethernet PTP capture (tied off — not exercised in standalone PHC UVM)
+    .eth_rx_capture  (1'b0),
+    .eth_tx_capture  (1'b0),
+
     // Interrupts
     .pps_irq         (dut_pps_irq),
     .alarm_irq       (dut_alarm_irq),

@@ -47,6 +47,12 @@ module PHC_AHB #(
     input  wire                     hw_capture,
 
     // --------------------------------------------------------------------------
+    // Ethernet PTP Capture Inputs (from PTP event detector in Ethernet subsystem)
+    // --------------------------------------------------------------------------
+    input  wire                     eth_rx_capture,
+    input  wire                     eth_tx_capture,
+
+    // --------------------------------------------------------------------------
     // Interrupt Outputs
     // --------------------------------------------------------------------------
     output wire                     pps_irq,
@@ -134,6 +140,10 @@ module PHC_AHB #(
 
         // Hardware capture
         .hw_capture      (hw_capture),
+
+        // Ethernet PTP capture
+        .eth_rx_capture  (eth_rx_capture),
+        .eth_tx_capture  (eth_tx_capture),
 
         // Interrupts
         .pps_irq         (pps_irq),

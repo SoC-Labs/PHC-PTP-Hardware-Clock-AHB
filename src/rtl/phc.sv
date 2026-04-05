@@ -50,6 +50,12 @@ module phc #(
     input  wire                     hw_capture,
 
     // --------------------------------------------------------------------------
+    // Ethernet PTP Capture Inputs (from PTP event detector in Ethernet subsystem)
+    // --------------------------------------------------------------------------
+    input  wire                     eth_rx_capture,
+    input  wire                     eth_tx_capture,
+
+    // --------------------------------------------------------------------------
     // PPS Output (directly from clock core)
     // --------------------------------------------------------------------------
     output wire                     pps_out
@@ -82,6 +88,16 @@ module phc #(
     logic            [47:0] hw_cap_seconds;
     logic            [29:0] hw_cap_nanoseconds;
     logic [SYS_DATA_W-1:0]  hw_cap_sub_nanoseconds;
+
+    // Ethernet PTP RX captured time (clock core → APB regs)
+    logic            [47:0] eth_rx_cap_seconds;
+    logic            [29:0] eth_rx_cap_nanoseconds;
+    logic [SYS_DATA_W-1:0]  eth_rx_cap_sub_nanoseconds;
+
+    // Ethernet PTP TX captured time (clock core → APB regs)
+    logic            [47:0] eth_tx_cap_seconds;
+    logic            [29:0] eth_tx_cap_nanoseconds;
+    logic [SYS_DATA_W-1:0]  eth_tx_cap_sub_nanoseconds;
 
     // PPS (clock core → APB regs and output)
     logic                   pps;
@@ -128,6 +144,16 @@ module phc #(
         .hw_cap_seconds        (hw_cap_seconds),
         .hw_cap_nanoseconds    (hw_cap_nanoseconds),
         .hw_cap_sub_nanoseconds(hw_cap_sub_nanoseconds),
+
+        // Ethernet PTP capture
+        .eth_rx_capture            (eth_rx_capture),
+        .eth_tx_capture            (eth_tx_capture),
+        .eth_rx_cap_seconds        (eth_rx_cap_seconds),
+        .eth_rx_cap_nanoseconds    (eth_rx_cap_nanoseconds),
+        .eth_rx_cap_sub_nanoseconds(eth_rx_cap_sub_nanoseconds),
+        .eth_tx_cap_seconds        (eth_tx_cap_seconds),
+        .eth_tx_cap_nanoseconds    (eth_tx_cap_nanoseconds),
+        .eth_tx_cap_sub_nanoseconds(eth_tx_cap_sub_nanoseconds),
 
         // PPS
         .pps                (pps)
@@ -180,6 +206,16 @@ module phc #(
         .hw_cap_seconds        (hw_cap_seconds),
         .hw_cap_nanoseconds    (hw_cap_nanoseconds),
         .hw_cap_sub_nanoseconds(hw_cap_sub_nanoseconds),
+
+        // Ethernet PTP capture
+        .eth_rx_capture            (eth_rx_capture),
+        .eth_tx_capture            (eth_tx_capture),
+        .eth_rx_cap_seconds        (eth_rx_cap_seconds),
+        .eth_rx_cap_nanoseconds    (eth_rx_cap_nanoseconds),
+        .eth_rx_cap_sub_nanoseconds(eth_rx_cap_sub_nanoseconds),
+        .eth_tx_cap_seconds        (eth_tx_cap_seconds),
+        .eth_tx_cap_nanoseconds    (eth_tx_cap_nanoseconds),
+        .eth_tx_cap_sub_nanoseconds(eth_tx_cap_sub_nanoseconds),
 
         // PPS ← clock core
         .pps                (pps),

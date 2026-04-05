@@ -53,6 +53,20 @@ module phc_clock_core #(
     output logic             [29:0] hw_cap_nanoseconds,
     output logic [SYS_DATA_W-1:0]   hw_cap_sub_nanoseconds,
 
+    // Ethernet PTP capture (from PTP frame detector)
+    input  logic                    eth_rx_capture, // Pulse: latch on PTP RX event
+    input  logic                    eth_tx_capture, // Pulse: latch on PTP TX event
+
+    // Ethernet RX captured time outputs
+    output logic             [47:0] eth_rx_cap_seconds,
+    output logic             [29:0] eth_rx_cap_nanoseconds,
+    output logic [SYS_DATA_W-1:0]   eth_rx_cap_sub_nanoseconds,
+
+    // Ethernet TX captured time outputs
+    output logic             [47:0] eth_tx_cap_seconds,
+    output logic             [29:0] eth_tx_cap_nanoseconds,
+    output logic [SYS_DATA_W-1:0]   eth_tx_cap_sub_nanoseconds,
+
     // Pulse-per-second output (one cycle pulse on second rollover)
     output logic                    pps
 );
@@ -135,6 +149,38 @@ module phc_clock_core #(
             hw_cap_seconds         <= seconds;
             hw_cap_nanoseconds     <= nanoseconds;
             hw_cap_sub_nanoseconds <= sub_nanoseconds;
+        end
+    end
+
+    // -------------------------------------------------------------------------
+    // Ethernet PTP RX capture registers (atomic snapshot)
+    // Latched when the PTP event detector identifies a PTP frame on MII RX.
+    // -------------------------------------------------------------------------
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            eth_rx_cap_seconds         <= 48'b0;
+            eth_rx_cap_nanoseconds     <= 30'b0;
+            eth_rx_cap_sub_nanoseconds <= {SYS_DATA_W{1'b0}};
+        end else if (eth_rx_capture) begin
+            eth_rx_cap_seconds         <= seconds;
+            eth_rx_cap_nanoseconds     <= nanoseconds;
+            eth_rx_cap_sub_nanoseconds <= sub_nanoseconds;
+        end
+    end
+
+    // -------------------------------------------------------------------------
+    // Ethernet PTP TX capture registers (atomic snapshot)
+    // Latched when the PTP event detector identifies a PTP frame on MII TX.
+    // -------------------------------------------------------------------------
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            eth_tx_cap_seconds         <= 48'b0;
+            eth_tx_cap_nanoseconds     <= 30'b0;
+            eth_tx_cap_sub_nanoseconds <= {SYS_DATA_W{1'b0}};
+        end else if (eth_tx_capture) begin
+            eth_tx_cap_seconds         <= seconds;
+            eth_tx_cap_nanoseconds     <= nanoseconds;
+            eth_tx_cap_sub_nanoseconds <= sub_nanoseconds;
         end
     end
 

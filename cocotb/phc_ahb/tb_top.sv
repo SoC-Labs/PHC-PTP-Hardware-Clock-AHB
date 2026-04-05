@@ -21,6 +21,10 @@ module tb_top #(
     // Hardware capture input
     input  logic                    hw_capture,
 
+    // Ethernet PTP capture inputs
+    input  logic                    eth_rx_capture,
+    input  logic                    eth_tx_capture,
+
     // Interrupt outputs
     output logic                    pps_irq,
     output logic                    alarm_irq,
@@ -55,6 +59,10 @@ module tb_top #(
 
         // Hardware capture
         .hw_capture          (hw_capture),
+
+        // Ethernet PTP capture
+        .eth_rx_capture      (eth_rx_capture),
+        .eth_tx_capture      (eth_tx_capture),
 
         // Interrupts
         .pps_irq             (pps_irq),

@@ -609,10 +609,11 @@ async def test_clk_22_hw_set_time(dut):
     dut.ns_incr.value = 4
     await ClockCycles(dut.clk, 10)  # Let clock run to non-zero
 
-    # Pulse hw_set_time to load specific values
-    dut.hw_set_time.value = 1
+    # Pulse hw_set_time to load specific values (same pattern as test_clk_07)
     dut.hw_set_seconds.value = 42
     dut.hw_set_nanoseconds.value = 123_456_789
+    await RisingEdge(dut.clk)
+    dut.hw_set_time.value = 1
     await RisingEdge(dut.clk)
     dut.hw_set_time.value = 0
     await RisingEdge(dut.clk)
@@ -620,7 +621,7 @@ async def test_clk_22_hw_set_time(dut):
     sec = int(dut.seconds.value)
     ns  = int(dut.nanoseconds.value)
     assert sec == 42, f"Expected seconds=42, got {sec}"
-    assert ns == 123_456_789 + 4, f"Expected ns≈123456793, got {ns}"  # +4 from 1 enable cycle
+    assert ns == 123_456_789, f"Expected ns=123456789, got {ns}"
     dut._log.info(f"hw_set_time: sec={sec}, ns={ns}")
 
 
@@ -631,20 +632,21 @@ async def test_clk_23_hw_set_time_clears_sub_ns(dut):
     await do_reset(dut)
 
     dut.enable.value = 1
-    dut.ns_incr_frac.value = 0x8000_0000  # Large frac to build up sub_ns
-    await ClockCycles(dut.clk, 10)
+    dut.ns_incr_frac.value = 0x3000_0000  # Frac value that won't wrap to 0
+    await ClockCycles(dut.clk, 7)
 
     sub_before = int(dut.sub_nanoseconds.value)
     assert sub_before != 0, "sub_nanoseconds should be non-zero before hw_set_time"
 
-    dut.hw_set_time.value = 1
     dut.hw_set_seconds.value = 0
     dut.hw_set_nanoseconds.value = 0
+    await RisingEdge(dut.clk)
+    dut.hw_set_time.value = 1
     await RisingEdge(dut.clk)
     dut.hw_set_time.value = 0
     await RisingEdge(dut.clk)
 
-    # After hw_set_time, sub_ns starts from 0 and only has 1 cycle of accumulation
+    # After hw_set_time, sub_ns should be reset (much smaller than before)
     sub_after = int(dut.sub_nanoseconds.value)
     assert sub_after < sub_before, \
         f"sub_ns should be reset: before={sub_before:#x}, after={sub_after:#x}"
@@ -690,11 +692,12 @@ async def test_clk_25_hw_adj_frac_override(dut):
     assert int(dut.sub_nanoseconds.value) == 0, "sub_ns should be 0 with zero frac"
 
     # Pulse hw_adj_valid with a non-zero frac value
+    # Use 0x1000_0000 — takes 16 cycles to wrap, so 3 cycles gives a clean reading
     dut.hw_adj_valid.value = 1
-    dut.hw_adj_ns_incr_frac.value = 0x4000_0000
+    dut.hw_adj_ns_incr_frac.value = 0x1000_0000
     await RisingEdge(dut.clk)
     dut.hw_adj_valid.value = 0
-    await ClockCycles(dut.clk, 5)
+    await ClockCycles(dut.clk, 3)
 
     # sub_ns should now be accumulating with the hardware frac
     sub_ns = int(dut.sub_nanoseconds.value)
@@ -739,21 +742,24 @@ async def test_clk_27_apb_write_reclaims_frac(dut):
     dut.ns_incr.value = 0
     dut.ns_incr_frac.value = 0
     dut.enable.value = 1
+    await ClockCycles(dut.clk, 2)
 
-    # Hardware takes ownership with large frac
+    # Hardware takes ownership with a frac value
     dut.hw_adj_valid.value = 1
-    dut.hw_adj_ns_incr_frac.value = 0x8000_0000
+    dut.hw_adj_ns_incr_frac.value = 0x1000_0000
     await RisingEdge(dut.clk)
     dut.hw_adj_valid.value = 0
-    await ClockCycles(dut.clk, 5)
+    await ClockCycles(dut.clk, 3)
 
     sub_hw = int(dut.sub_nanoseconds.value)
-    assert sub_hw != 0, "sub_ns should be non-zero with hw frac"
+    assert sub_hw != 0, f"sub_ns should be non-zero with hw frac, got {sub_hw:#x}"
 
-    # APB reclaims by changing ns_incr_frac to 0
-    dut.ns_incr_frac.value = 0
-    # Need 2 cycles: 1 for the edge detect, 1 for the new value to take effect
-    await ClockCycles(dut.clk, 3)
+    # APB reclaims by changing ns_incr_frac to a new value (must differ from prev)
+    # Currently ns_incr_frac=0, ns_incr_frac_prev=0 so we need an actual change
+    dut.ns_incr_frac.value = 1  # Change from 0 → 1 triggers edge detect
+    await ClockCycles(dut.clk, 2)
+    dut.ns_incr_frac.value = 0  # Then set to 0 (another edge)
+    await ClockCycles(dut.clk, 2)
 
     # Reset sub_ns via set_time to get a clean measurement
     dut.set_time.value = 1

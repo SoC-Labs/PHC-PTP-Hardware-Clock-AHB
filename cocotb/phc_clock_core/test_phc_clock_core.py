@@ -26,6 +26,11 @@ async def setup(dut):
     dut.ns_incr_frac.value   = 0
     dut.set_seconds.value    = 0
     dut.set_nanoseconds.value = 0
+    dut.hw_set_time.value    = 0
+    dut.hw_set_seconds.value = 0
+    dut.hw_set_nanoseconds.value = 0
+    dut.hw_adj_valid.value   = 0
+    dut.hw_adj_ns_incr_frac.value = 0
 
 
 async def do_reset(dut):

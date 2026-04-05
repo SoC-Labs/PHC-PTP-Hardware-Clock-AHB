@@ -50,6 +50,22 @@ module phc #(
     input  wire                     hw_capture,
 
     // --------------------------------------------------------------------------
+    // Hardware Capture Outputs (direct wire to autonomous servo)
+    // --------------------------------------------------------------------------
+    output wire             [47:0]  hw_cap_seconds_o,
+    output wire             [29:0]  hw_cap_nanoseconds_o,
+    output wire   [SYS_DATA_W-1:0]  hw_cap_sub_nanoseconds_o,
+
+    // --------------------------------------------------------------------------
+    // Hardware Servo Adjustment Inputs (from autonomous servo)
+    // --------------------------------------------------------------------------
+    input  wire                     hw_set_time_i,
+    input  wire             [47:0]  hw_set_seconds_i,
+    input  wire             [29:0]  hw_set_nanoseconds_i,
+    input  wire                     hw_adj_valid_i,
+    input  wire   [SYS_DATA_W-1:0]  hw_adj_ns_incr_frac_i,
+
+    // --------------------------------------------------------------------------
     // Ethernet PTP Capture Inputs (from PTP event detector in Ethernet subsystem)
     // --------------------------------------------------------------------------
     input  wire                     eth_rx_capture,
@@ -107,6 +123,11 @@ module phc #(
 
     assign pps_out = pps;
 
+    // Hardware capture direct outputs (bypass APB for low-latency servo access)
+    assign hw_cap_seconds_o         = hw_cap_seconds;
+    assign hw_cap_nanoseconds_o     = hw_cap_nanoseconds;
+    assign hw_cap_sub_nanoseconds_o = hw_cap_sub_nanoseconds;
+
     // --------------------------------------------------------------------------
     // PTP Clock Core Instance
     // --------------------------------------------------------------------------
@@ -129,6 +150,13 @@ module phc #(
         // Time set
         .set_seconds        (set_seconds),
         .set_nanoseconds    (set_nanoseconds),
+
+        // Hardware servo adjustment
+        .hw_set_time        (hw_set_time_i),
+        .hw_set_seconds     (hw_set_seconds_i),
+        .hw_set_nanoseconds (hw_set_nanoseconds_i),
+        .hw_adj_valid       (hw_adj_valid_i),
+        .hw_adj_ns_incr_frac(hw_adj_ns_incr_frac_i),
 
         // Current time
         .seconds            (seconds),

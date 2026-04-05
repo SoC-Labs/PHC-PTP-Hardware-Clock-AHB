@@ -38,6 +38,13 @@ module phc_clock_core #(
     input  logic             [47:0] set_seconds,
     input  logic             [29:0] set_nanoseconds,
 
+    // Hardware-driven time adjustment (from autonomous servo, e.g. TideLink PTP)
+    input  logic                    hw_set_time,        // Pulse: load hw_set values into counters
+    input  logic             [47:0] hw_set_seconds,
+    input  logic             [29:0] hw_set_nanoseconds,
+    input  logic                    hw_adj_valid,       // Pulse: latch new fractional increment
+    input  logic [SYS_DATA_W-1:0]   hw_adj_ns_incr_frac,
+
     // Current time outputs
     output logic             [47:0] seconds,
     output logic             [29:0] nanoseconds,
@@ -77,6 +84,20 @@ module phc_clock_core #(
     localparam logic [29:0] NS_PER_SECOND = 30'd999_999_999;
 
     // -------------------------------------------------------------------------
+    // Active NS_INCR_FRAC — tracks APB or hardware servo writes
+    // -------------------------------------------------------------------------
+    logic [SYS_DATA_W-1:0] ns_incr_frac_active;
+
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn)
+            ns_incr_frac_active <= {SYS_DATA_W{1'b0}};
+        else if (hw_adj_valid)
+            ns_incr_frac_active <= hw_adj_ns_incr_frac;
+        else
+            ns_incr_frac_active <= ns_incr_frac;  // Track APB writes
+    end
+
+    // -------------------------------------------------------------------------
     // Timestamp counter
     // -------------------------------------------------------------------------
     // sub_ns accumulator with carry into nanoseconds
@@ -85,7 +106,7 @@ module phc_clock_core #(
     logic                 sub_ns_carry;
     logic                 second_rollover;
 
-    assign sub_ns_sum    = {1'b0, sub_nanoseconds} + {1'b0, ns_incr_frac};
+    assign sub_ns_sum    = {1'b0, sub_nanoseconds} + {1'b0, ns_incr_frac_active};
     assign sub_ns_carry  = sub_ns_sum[SYS_DATA_W];
 
     // Full nanosecond addition: current + integer increment + fractional carry
@@ -99,8 +120,15 @@ module phc_clock_core #(
             sub_nanoseconds <= {SYS_DATA_W{1'b0}};
             pps             <= 1'b0;
         end else if (set_time) begin
+            // APB-driven phase step
             seconds         <= set_seconds;
             nanoseconds     <= set_nanoseconds;
+            sub_nanoseconds <= {SYS_DATA_W{1'b0}};
+            pps             <= 1'b0;
+        end else if (hw_set_time) begin
+            // Hardware servo phase step
+            seconds         <= hw_set_seconds;
+            nanoseconds     <= hw_set_nanoseconds;
             sub_nanoseconds <= {SYS_DATA_W{1'b0}};
             pps             <= 1'b0;
         end else if (enable) begin

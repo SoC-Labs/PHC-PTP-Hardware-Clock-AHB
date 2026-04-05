@@ -14,6 +14,7 @@ A joint work commissioned on behalf of SoC Labs, under Arm Academic Access licen
 - **Pulse-per-second (PPS)**: One-cycle pulse output on second rollover
 - **Software capture**: Atomic snapshot of current time triggered via APB/AHB register write
 - **Hardware capture**: Independent atomic snapshot triggered by external `hw_capture` signal (e.g. TideLink PTP)
+- **Ethernet PTP capture**: Two additional capture banks (`eth_rx_capture`, `eth_tx_capture`) for IEEE 1588 PTP frame timestamping from an Ethernet MAC subsystem
 - **Alarm**: Programmable alarm with auto-disarm, triggers when time >= threshold
 - **Interrupts**: PPS and alarm IRQs, individually gatable via `INT_EN` register
 - **Bus interfaces**: APB slave (direct) or AHB slave (via CMSDK `cmsdk_ahb_to_apb` bridge)
@@ -64,6 +65,24 @@ A joint work commissioned on behalf of SoC Labs, under Arm Academic Access licen
 | 0x048  | HW_CAP_NANOSECONDS   | RO     | HW-captured nanoseconds [29:0]                  |
 | 0x04C  | HW_CAP_NS_FRAC       | RO     | HW-captured sub-nanoseconds [31:0]              |
 
+### Region 3 (0x060-0x06C): Ethernet PTP RX Capture
+
+| Offset | Name                      | Access | Description                                 |
+|--------|---------------------------|--------|---------------------------------------------|
+| 0x060  | ETH_RX_CAP_SECONDS_LO     | RO     | Ethernet RX captured seconds [31:0]        |
+| 0x064  | ETH_RX_CAP_SECONDS_HI     | RO     | Ethernet RX captured seconds [47:32]       |
+| 0x068  | ETH_RX_CAP_NANOSECONDS    | RO     | Ethernet RX captured nanoseconds [29:0]    |
+| 0x06C  | ETH_RX_CAP_NS_FRAC        | RO     | Ethernet RX captured sub-nanoseconds [31:0]|
+
+### Region 4 (0x080-0x08C): Ethernet PTP TX Capture
+
+| Offset | Name                      | Access | Description                                 |
+|--------|---------------------------|--------|---------------------------------------------|
+| 0x080  | ETH_TX_CAP_SECONDS_LO     | RO     | Ethernet TX captured seconds [31:0]        |
+| 0x084  | ETH_TX_CAP_SECONDS_HI     | RO     | Ethernet TX captured seconds [47:32]       |
+| 0x088  | ETH_TX_CAP_NANOSECONDS    | RO     | Ethernet TX captured nanoseconds [29:0]    |
+| 0x08C  | ETH_TX_CAP_NS_FRAC        | RO     | Ethernet TX captured sub-nanoseconds [31:0]|
+
 ## Parameters
 
 | Parameter         | Default | Description                            |
@@ -78,8 +97,8 @@ The design is verified at four hierarchy levels using both cocotb and UVM:
 
 | Level | Environment      | Tests | Description                            |
 |-------|------------------|-------|----------------------------------------|
-| 1     | `phc_clock_core` | 16    | Timestamp counter unit tests           |
-| 2     | `phc_apb_regs`   | 30    | APB register interface unit tests      |
+| 1     | `phc_clock_core` | 21    | Timestamp counter unit tests           |
+| 2     | `phc_apb_regs`   | 40    | APB register interface unit tests      |
 | 3     | `phc`            | 16    | Integration tests (core + regs)        |
 | 4     | `PHC_AHB`        | 9     | AHB wrapper tests (via bridge)         |
 

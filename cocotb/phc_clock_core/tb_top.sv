@@ -19,6 +19,13 @@ module tb_top #(
     input  logic             [47:0] set_seconds,
     input  logic             [29:0] set_nanoseconds,
 
+    // Hardware servo adjustment
+    input  logic                    hw_set_time,
+    input  logic             [47:0] hw_set_seconds,
+    input  logic             [29:0] hw_set_nanoseconds,
+    input  logic                    hw_adj_valid,
+    input  logic [SYS_DATA_W-1:0]   hw_adj_ns_incr_frac,
+
     // Current time outputs
     output logic             [47:0] seconds,
     output logic             [29:0] nanoseconds,
@@ -65,6 +72,11 @@ module tb_top #(
         .ns_incr_frac       (ns_incr_frac),
         .set_seconds        (set_seconds),
         .set_nanoseconds    (set_nanoseconds),
+        .hw_set_time        (hw_set_time),
+        .hw_set_seconds     (hw_set_seconds),
+        .hw_set_nanoseconds (hw_set_nanoseconds),
+        .hw_adj_valid       (hw_adj_valid),
+        .hw_adj_ns_incr_frac(hw_adj_ns_incr_frac),
         .seconds            (seconds),
         .nanoseconds        (nanoseconds),
         .sub_nanoseconds    (sub_nanoseconds),

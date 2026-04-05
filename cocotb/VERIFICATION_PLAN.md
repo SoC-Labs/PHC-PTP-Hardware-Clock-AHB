@@ -36,6 +36,11 @@ Tests the timestamp counter in isolation with direct signal driving.
 | CLK-14  | `test_hw_capture_holds`          | HW-captured time does not change until next `hw_capture` pulse     |
 | CLK-15  | `test_hw_capture_independent_of_sw_capture` | HW capture and SW capture are independent registers     |
 | CLK-16  | `test_hw_capture_sub_nanoseconds`| HW capture latches sub-nanosecond accumulator                      |
+| CLK-17  | `test_eth_rx_capture_snapshot`   | `eth_rx_capture` latches current time into ETH RX capture registers |
+| CLK-18  | `test_eth_tx_capture_snapshot`   | `eth_tx_capture` latches current time into ETH TX capture registers |
+| CLK-19  | `test_eth_captures_hold`         | ETH capture registers hold until next pulse                        |
+| CLK-20  | `test_eth_captures_independent`  | ETH RX, ETH TX, HW, and SW captures are all independent           |
+| CLK-21  | `test_eth_rx_capture_sub_nanoseconds` | ETH RX capture latches sub-nanosecond accumulator             |
 
 ---
 
@@ -75,6 +80,16 @@ Tests the APB register block in isolation with sideband inputs driven directly.
 | APB-28  | `test_hw_cap_nanoseconds_ro`    | HW_CAP_NANOSECONDS reflects sideband input                        |
 | APB-29  | `test_hw_cap_ns_frac_ro`        | HW_CAP_NS_FRAC reflects sideband input                            |
 | APB-30  | `test_hw_cap_regs_read_only`    | HW capture registers are read-only (writes have no effect)         |
+| APB-31  | `test_eth_rx_cap_seconds_lo`    | ETH_RX_CAP_SECONDS_LO reflects sideband input                     |
+| APB-32  | `test_eth_rx_cap_seconds_hi`    | ETH_RX_CAP_SECONDS_HI reflects sideband input                     |
+| APB-33  | `test_eth_rx_cap_nanoseconds`   | ETH_RX_CAP_NANOSECONDS reflects sideband input                    |
+| APB-34  | `test_eth_rx_cap_ns_frac`       | ETH_RX_CAP_NS_FRAC reflects sideband input                        |
+| APB-35  | `test_eth_rx_cap_read_only`     | ETH RX capture registers are read-only                             |
+| APB-36  | `test_eth_tx_cap_seconds_lo`    | ETH_TX_CAP_SECONDS_LO reflects sideband input                     |
+| APB-37  | `test_eth_tx_cap_seconds_hi`    | ETH_TX_CAP_SECONDS_HI reflects sideband input                     |
+| APB-38  | `test_eth_tx_cap_nanoseconds`   | ETH_TX_CAP_NANOSECONDS reflects sideband input                    |
+| APB-39  | `test_eth_tx_cap_ns_frac`       | ETH_TX_CAP_NS_FRAC reflects sideband input                        |
+| APB-40  | `test_eth_tx_cap_read_only`     | ETH TX capture registers are read-only                             |
 
 ---
 
@@ -118,3 +133,17 @@ Tests register access through the cmsdk_ahb_to_apb bridge.
 | AHB-07  | `test_ahb_hw_capture_flow`       | HW capture latches time readable via AHB Region 2                  |
 | AHB-08  | `test_ahb_hw_capture_independent`| HW and SW captures are independent via AHB                         |
 | AHB-09  | `test_ahb_hw_capture_sub_ns`     | HW capture sub-nanosecond fractional register via AHB              |
+
+---
+
+## 5. Cross-IP Integration Tests (in ethernet-mac-ahb repo)
+
+These tests are located in `ethernet-mac-ahb/cocotb/ethmac_phc_sync/` and verify
+the end-to-end PTP synchronisation path from Ethernet MAC to PHC.
+
+| ID      | Test Name                        | Description                                                        |
+|---------|----------------------------------|--------------------------------------------------------------------|
+| SYNC-01 | `test_rx_event_captures_phc_time`| PTP RX frame triggers PHC ETH_RX_CAP time capture                 |
+| SYNC-02 | `test_non_ptp_no_capture`        | Non-PTP frame does not update ETH_RX_CAP registers                |
+| SYNC-03 | `test_tidelink_and_eth_independent` | TideLink HW_CAP and Ethernet ETH_RX_CAP are independent       |
+| SYNC-04 | `test_desync_and_recovery`       | Intentionally desync PHC, correct via PTP offset, verify convergence |

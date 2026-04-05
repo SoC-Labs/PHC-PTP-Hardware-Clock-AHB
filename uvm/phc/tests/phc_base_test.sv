@@ -46,6 +46,25 @@ class phc_base_test extends uvm_test;
   virtual task reset_phase(uvm_phase phase);
     phase.raise_objection(this);
     `uvm_info("reset_phase", "Waiting for reset deassertion...", UVM_LOW)
+
+    // Initialize all sideband signals to avoid X-propagation
+    vif.hw_capture_0          = 1'b0;
+    vif.hw_set_time_0         = 1'b0;
+    vif.hw_set_seconds_0      = 48'b0;
+    vif.hw_set_nanoseconds_0  = 30'b0;
+    vif.hw_adj_valid_0        = 1'b0;
+    vif.hw_adj_ns_incr_frac_0 = 32'b0;
+    vif.hw_capture_1          = 1'b0;
+    vif.hw_set_time_1         = 1'b0;
+    vif.hw_set_seconds_1      = 48'b0;
+    vif.hw_set_nanoseconds_1  = 30'b0;
+    vif.hw_adj_valid_1        = 1'b0;
+    vif.hw_adj_ns_incr_frac_1 = 32'b0;
+    vif.servo_locked          = 1'b0;
+    vif.servo_phase_step_active = 1'b0;
+    vif.eth_rx_capture        = 1'b0;
+    vif.eth_tx_capture        = 1'b0;
+
     @(posedge vif.rst_n);
     repeat (5) @(posedge vif.clk);
     `uvm_info("reset_phase", "Reset complete.", UVM_LOW)

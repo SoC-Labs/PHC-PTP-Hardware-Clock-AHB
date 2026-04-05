@@ -593,3 +593,177 @@ async def test_clk_21_eth_rx_capture_sub_nanoseconds(dut):
 
     assert int(dut.eth_rx_cap_sub_nanoseconds.value) != 0, \
         "ETH RX capture should latch non-zero sub_nanoseconds"
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Hardware Servo Tests
+# ══════════════════════════════════════════════════════════════════════════════
+
+@cocotb.test()
+async def test_clk_22_hw_set_time(dut):
+    """CLK-22: hw_set_time loads hardware-supplied seconds/nanoseconds."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.enable.value = 1
+    dut.ns_incr.value = 4
+    await ClockCycles(dut.clk, 10)  # Let clock run to non-zero
+
+    # Pulse hw_set_time to load specific values
+    dut.hw_set_time.value = 1
+    dut.hw_set_seconds.value = 42
+    dut.hw_set_nanoseconds.value = 123_456_789
+    await RisingEdge(dut.clk)
+    dut.hw_set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    sec = int(dut.seconds.value)
+    ns  = int(dut.nanoseconds.value)
+    assert sec == 42, f"Expected seconds=42, got {sec}"
+    assert ns == 123_456_789 + 4, f"Expected ns≈123456793, got {ns}"  # +4 from 1 enable cycle
+    dut._log.info(f"hw_set_time: sec={sec}, ns={ns}")
+
+
+@cocotb.test()
+async def test_clk_23_hw_set_time_clears_sub_ns(dut):
+    """CLK-23: hw_set_time resets sub_nanoseconds to zero."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.enable.value = 1
+    dut.ns_incr_frac.value = 0x8000_0000  # Large frac to build up sub_ns
+    await ClockCycles(dut.clk, 10)
+
+    sub_before = int(dut.sub_nanoseconds.value)
+    assert sub_before != 0, "sub_nanoseconds should be non-zero before hw_set_time"
+
+    dut.hw_set_time.value = 1
+    dut.hw_set_seconds.value = 0
+    dut.hw_set_nanoseconds.value = 0
+    await RisingEdge(dut.clk)
+    dut.hw_set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    # After hw_set_time, sub_ns starts from 0 and only has 1 cycle of accumulation
+    sub_after = int(dut.sub_nanoseconds.value)
+    assert sub_after < sub_before, \
+        f"sub_ns should be reset: before={sub_before:#x}, after={sub_after:#x}"
+
+
+@cocotb.test()
+async def test_clk_24_apb_set_time_priority(dut):
+    """CLK-24: APB set_time takes priority over hw_set_time when both assert."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 5)
+
+    # Assert both simultaneously — APB should win
+    dut.set_time.value = 1
+    dut.set_seconds.value = 100
+    dut.set_nanoseconds.value = 500
+    dut.hw_set_time.value = 1
+    dut.hw_set_seconds.value = 200
+    dut.hw_set_nanoseconds.value = 999
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    dut.hw_set_time.value = 0
+    await RisingEdge(dut.clk)
+
+    sec = int(dut.seconds.value)
+    assert sec == 100, f"APB set_time should win: expected sec=100, got {sec}"
+
+
+@cocotb.test()
+async def test_clk_25_hw_adj_frac_override(dut):
+    """CLK-25: hw_adj_valid latches hw_adj_ns_incr_frac and holds it."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.ns_incr.value = 0     # Zero integer increment
+    dut.ns_incr_frac.value = 0  # Zero APB frac
+    dut.enable.value = 1
+    await ClockCycles(dut.clk, 3)
+
+    # sub_ns should be 0 (both increments are zero)
+    assert int(dut.sub_nanoseconds.value) == 0, "sub_ns should be 0 with zero frac"
+
+    # Pulse hw_adj_valid with a non-zero frac value
+    dut.hw_adj_valid.value = 1
+    dut.hw_adj_ns_incr_frac.value = 0x4000_0000
+    await RisingEdge(dut.clk)
+    dut.hw_adj_valid.value = 0
+    await ClockCycles(dut.clk, 5)
+
+    # sub_ns should now be accumulating with the hardware frac
+    sub_ns = int(dut.sub_nanoseconds.value)
+    assert sub_ns != 0, f"sub_ns should be non-zero after hw_adj, got {sub_ns:#x}"
+    dut._log.info(f"sub_ns after hw_adj: {sub_ns:#x}")
+
+
+@cocotb.test()
+async def test_clk_26_hw_adj_frac_persists(dut):
+    """CLK-26: Hardware frac value persists across cycles (not single-shot)."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.ns_incr.value = 0
+    dut.ns_incr_frac.value = 0
+    dut.enable.value = 1
+
+    # Pulse hw_adj_valid once
+    dut.hw_adj_valid.value = 1
+    dut.hw_adj_ns_incr_frac.value = 0x1000_0000
+    await RisingEdge(dut.clk)
+    dut.hw_adj_valid.value = 0
+    await ClockCycles(dut.clk, 3)
+
+    # Record sub_ns after 3 cycles
+    sub_3 = int(dut.sub_nanoseconds.value)
+
+    # Wait 3 more cycles — sub_ns should keep increasing
+    await ClockCycles(dut.clk, 3)
+    sub_6 = int(dut.sub_nanoseconds.value)
+
+    assert sub_6 > sub_3, \
+        f"Hardware frac should persist: sub@3={sub_3:#x}, sub@6={sub_6:#x}"
+
+
+@cocotb.test()
+async def test_clk_27_apb_write_reclaims_frac(dut):
+    """CLK-27: Changing ns_incr_frac via APB reclaims ownership from hardware."""
+    await setup(dut)
+    await do_reset(dut)
+
+    dut.ns_incr.value = 0
+    dut.ns_incr_frac.value = 0
+    dut.enable.value = 1
+
+    # Hardware takes ownership with large frac
+    dut.hw_adj_valid.value = 1
+    dut.hw_adj_ns_incr_frac.value = 0x8000_0000
+    await RisingEdge(dut.clk)
+    dut.hw_adj_valid.value = 0
+    await ClockCycles(dut.clk, 5)
+
+    sub_hw = int(dut.sub_nanoseconds.value)
+    assert sub_hw != 0, "sub_ns should be non-zero with hw frac"
+
+    # APB reclaims by changing ns_incr_frac to 0
+    dut.ns_incr_frac.value = 0
+    # Need 2 cycles: 1 for the edge detect, 1 for the new value to take effect
+    await ClockCycles(dut.clk, 3)
+
+    # Reset sub_ns via set_time to get a clean measurement
+    dut.set_time.value = 1
+    dut.set_seconds.value = 0
+    dut.set_nanoseconds.value = 0
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    await ClockCycles(dut.clk, 5)
+
+    # With APB frac=0 and ns_incr=0, sub_ns should stay at 0
+    sub_apb = int(dut.sub_nanoseconds.value)
+    assert sub_apb == 0, \
+        f"APB should reclaim frac ownership: sub_ns={sub_apb:#x} (expected 0)"

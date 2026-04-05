@@ -84,17 +84,37 @@ module phc_clock_core #(
     localparam logic [29:0] NS_PER_SECOND = 30'd999_999_999;
 
     // -------------------------------------------------------------------------
-    // Active NS_INCR_FRAC — tracks APB or hardware servo writes
+    // Active NS_INCR_FRAC — last-writer-wins between APB and hardware servo
     // -------------------------------------------------------------------------
+    // When hw_adj_valid pulses, the hardware value is latched and held until
+    // the next APB write changes ns_incr_frac. This ensures the servo's
+    // frequency adjustment persists across clock cycles.
     logic [SYS_DATA_W-1:0] ns_incr_frac_active;
+    logic [SYS_DATA_W-1:0] ns_incr_frac_prev;   // Detect APB changes
+    logic                   hw_frac_owner;        // 1 = hardware owns frac
 
     always_ff @(posedge clk or negedge resetn) begin
-        if (!resetn)
+        if (!resetn) begin
             ns_incr_frac_active <= {SYS_DATA_W{1'b0}};
-        else if (hw_adj_valid)
-            ns_incr_frac_active <= hw_adj_ns_incr_frac;
-        else
-            ns_incr_frac_active <= ns_incr_frac;  // Track APB writes
+            ns_incr_frac_prev   <= {SYS_DATA_W{1'b0}};
+            hw_frac_owner        <= 1'b0;
+        end else begin
+            ns_incr_frac_prev <= ns_incr_frac;
+
+            if (hw_adj_valid) begin
+                // Hardware servo takes ownership
+                ns_incr_frac_active <= hw_adj_ns_incr_frac;
+                hw_frac_owner        <= 1'b1;
+            end else if (ns_incr_frac != ns_incr_frac_prev) begin
+                // APB write detected (value changed) — APB reclaims ownership
+                ns_incr_frac_active <= ns_incr_frac;
+                hw_frac_owner        <= 1'b0;
+            end else if (!hw_frac_owner) begin
+                // APB is owner, track its value
+                ns_incr_frac_active <= ns_incr_frac;
+            end
+            // else: hw_frac_owner=1, no hw_adj_valid, no APB change → hold
+        end
     end
 
     // -------------------------------------------------------------------------

@@ -17,6 +17,7 @@ verdiLog
 *.result
 __pycache__
 *.pyc
+*.o
 
 # Coverage Files
 .coverage

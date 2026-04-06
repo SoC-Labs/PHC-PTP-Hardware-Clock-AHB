@@ -25,8 +25,13 @@ PHC_SW       := $(PHC_HOME)/src/sw
 CC_HOST      := gcc
 CFLAGS_HOST  := -shared -fPIC -DHAL_TEST_MODE -O0 -g -Wall -Wextra
 
-libphc_driver.so: $(PHC_SW)/phc.c phc_test_wrappers.c $(PHC_SW)/phc.h \
-                  $(PHC_SW)/phc_apb_regs.generated.h $(PHC_SW)/hal_io.h
+# Ensure generated headers exist (from RDL sources) before compiling
+.PHONY: generate-headers
+generate-headers:
+	$(MAKE) -C $(PHC_SW) generate
+
+libphc_driver.so: generate-headers $(PHC_SW)/phc.c phc_test_wrappers.c \
+                  $(PHC_SW)/phc.h $(PHC_SW)/hal_io.h
 	$(CC_HOST) $(CFLAGS_HOST) -I$(PHC_SW) -include $(PHC_SW)/hal_io.h \
 	    $(PHC_SW)/phc.c phc_test_wrappers.c -o $@
 

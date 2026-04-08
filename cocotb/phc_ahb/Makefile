@@ -25,6 +25,9 @@ PHC_SW       := $(PHC_HOME)/src/sw
 CC_HOST      := gcc
 CFLAGS_HOST  := -shared -fPIC -DHAL_TEST_MODE -O0 -g -Wall -Wextra
 
+# Default target: just run cocotb simulation (sim is defined by Makefile.sim)
+all: sim
+
 # Ensure generated headers exist (from RDL sources) before compiling
 .PHONY: generate-headers
 generate-headers:

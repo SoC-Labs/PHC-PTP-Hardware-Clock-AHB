@@ -171,6 +171,7 @@ cocotb-regression:
     - export PATH="$VCS_HOME/bin:$VERDI_HOME/bin:$PATH"
     - export CMSDK_DIR="$CMSDK_DIR"
     - export PHC_HOME="$WORK_DIR"
+    - python3 -m pip install --user cocotb cocotbext-ahb systemrdl-compiler --quiet
   script:
     - echo "Python version:" && python3 --version
     - echo "cocotb version:" && python3 -m cocotb --version || cocotb-config --version

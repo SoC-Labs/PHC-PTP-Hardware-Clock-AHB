@@ -90,7 +90,17 @@ module phc #(
     // --------------------------------------------------------------------------
     // PPS Output (directly from clock core)
     // --------------------------------------------------------------------------
-    output wire                     pps_out
+    output wire                     pps_out,
+
+    // --------------------------------------------------------------------------
+    // Live time outputs (combinational from the clock-core accumulator).
+    // Used by external hardware servos (e.g. HA1588 in the ethernet
+    // subsystem) that need PHC's current time as a reference to compute
+    // an error term before driving the hw_set_*_1 / hw_adj_valid_1 ports.
+    // --------------------------------------------------------------------------
+    output wire             [47:0]  seconds_o,
+    output wire             [29:0]  nanoseconds_o,
+    output wire   [SYS_DATA_W-1:0]  sub_nanoseconds_o
 );
 
     // --------------------------------------------------------------------------
@@ -138,6 +148,11 @@ module phc #(
     logic                   alarm_hit;
 
     assign pps_out = pps;
+
+    // Live time passthrough — external servos observe PHC's current time.
+    assign seconds_o         = seconds;
+    assign nanoseconds_o     = nanoseconds;
+    assign sub_nanoseconds_o = sub_nanoseconds;
 
     // Hardware capture outputs — both sources see the same captured time
     assign hw_cap_seconds_0_o         = hw_cap_seconds;

@@ -93,7 +93,16 @@ module PHC_AHB #(
     // --------------------------------------------------------------------------
     // PPS Output
     // --------------------------------------------------------------------------
-    output wire                     pps_out
+    output wire                     pps_out,
+
+    // --------------------------------------------------------------------------
+    // Live time outputs (combinational from the clock-core accumulator).
+    // External hardware servos (e.g. HA1588 in an ethernet subsystem)
+    // consume these to compute the error term before driving hw_set/adj_*.
+    // --------------------------------------------------------------------------
+    output wire             [47:0]  seconds_o,
+    output wire             [29:0]  nanoseconds_o,
+    output wire   [SYS_DATA_W-1:0]  sub_nanoseconds_o
 );
 
     // --------------------------------------------------------------------------
@@ -205,7 +214,12 @@ module PHC_AHB #(
         .alarm_irq       (alarm_irq),
 
         // PPS output
-        .pps_out         (pps_out)
+        .pps_out         (pps_out),
+
+        // Live time outputs
+        .seconds_o           (seconds_o),
+        .nanoseconds_o       (nanoseconds_o),
+        .sub_nanoseconds_o   (sub_nanoseconds_o)
     );
 
 endmodule

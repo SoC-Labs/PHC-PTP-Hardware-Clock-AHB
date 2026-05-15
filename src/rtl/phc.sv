@@ -201,6 +201,44 @@ module phc #(
     end
 
     // --------------------------------------------------------------------------
+    // ASIC sign-off bug 7: capture-trigger CDC into the PHC clk domain
+    // --------------------------------------------------------------------------
+    // The whole PHC runs on `clk` (= hclk), so the 109-bit hw_cap_* bus is
+    // clk-coherent. The real CDC hazard is the *capture trigger*:
+    //   - muxed_hw_capture ← hw_capture_1_i = rtc_time_one_pps (rtc_clk domain)
+    //   - eth_rx_capture / eth_tx_capture    (MII mrx/mtx domains)
+    // Each was fed straight into the hw_cap_* register enable in
+    // phc_clock_core (`else if (hw_capture)` @ phc_clock_core.sv:196), so a
+    // foreign-domain pulse clock-enabled a clk-domain 109-bit bank → enable
+    // metastability and torn (off-by-one-second) snapshots across a counter
+    // rollover. Bring each trigger into `clk` with a 2-FF synchronizer plus
+    // a rising-edge detect, producing a clean single-clk capture pulse while
+    // the time counter is stable. Triggers are reliably >= 1 clk wide here
+    // (rtc <=100 MHz / MII 25 MHz into >=250 MHz hclk) so a level 2-FF +
+    // edge-detect catches each event exactly once. NOTE: a coherent
+    // "snapshot valid / clear-on-read" status bit for the eth path is a
+    // documented follow-up (register-map/firmware contract change) — out of
+    // scope for this CDC-safety fix.
+    logic [2:0] hw_cap_cdc;
+    logic [2:0] eth_rx_cap_cdc;
+    logic [2:0] eth_tx_cap_cdc;
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            hw_cap_cdc     <= 3'b0;
+            eth_rx_cap_cdc <= 3'b0;
+            eth_tx_cap_cdc <= 3'b0;
+        end else begin
+            hw_cap_cdc     <= {hw_cap_cdc[1:0],     muxed_hw_capture};
+            eth_rx_cap_cdc <= {eth_rx_cap_cdc[1:0], eth_rx_capture};
+            eth_tx_cap_cdc <= {eth_tx_cap_cdc[1:0], eth_tx_capture};
+        end
+    end
+    // bit0 = metastable sample, bit1 = resolved, bit2 = history for edge
+    wire muxed_hw_capture_sync = hw_cap_cdc[1]     & ~hw_cap_cdc[2];
+    wire eth_rx_capture_sync   = eth_rx_cap_cdc[1] & ~eth_rx_cap_cdc[2];
+    wire eth_tx_capture_sync   = eth_tx_cap_cdc[1] & ~eth_tx_cap_cdc[2];
+
+    // --------------------------------------------------------------------------
     // PTP Clock Core Instance
     // --------------------------------------------------------------------------
     phc_clock_core #(
@@ -213,7 +251,7 @@ module phc #(
         .enable             (ctrl_enable),
         .set_time           (ctrl_set_time),
         .capture            (ctrl_capture),
-        .hw_capture         (muxed_hw_capture),
+        .hw_capture         (muxed_hw_capture_sync),   // bug 7: clk-synced pulse
 
         // Increment configuration
         .ns_incr            (ns_incr),
@@ -246,8 +284,8 @@ module phc #(
         .hw_cap_sub_nanoseconds(hw_cap_sub_nanoseconds),
 
         // Ethernet PTP capture
-        .eth_rx_capture            (eth_rx_capture),
-        .eth_tx_capture            (eth_tx_capture),
+        .eth_rx_capture            (eth_rx_capture_sync),  // bug 7: clk-synced
+        .eth_tx_capture            (eth_tx_capture_sync),  // bug 7: clk-synced
         .eth_rx_cap_seconds        (eth_rx_cap_seconds),
         .eth_rx_cap_nanoseconds    (eth_rx_cap_nanoseconds),
         .eth_rx_cap_sub_nanoseconds(eth_rx_cap_sub_nanoseconds),
@@ -280,8 +318,9 @@ module phc #(
         .pready             (pready),
         .pslverr            (pslverr),
 
-        // Hardware capture input
-        .hw_capture         (muxed_hw_capture),
+        // Hardware capture input (clk-synced — bug 7; unused in apb_regs
+        // today but kept consistent so no raw async trigger fans in here)
+        .hw_capture         (muxed_hw_capture_sync),
 
         // Control outputs → clock core
         .ctrl_enable        (ctrl_enable),
@@ -307,9 +346,9 @@ module phc #(
         .hw_cap_nanoseconds    (hw_cap_nanoseconds),
         .hw_cap_sub_nanoseconds(hw_cap_sub_nanoseconds),
 
-        // Ethernet PTP capture
-        .eth_rx_capture            (eth_rx_capture),
-        .eth_tx_capture            (eth_tx_capture),
+        // Ethernet PTP capture (clk-synced — bug 7; unused in apb_regs today)
+        .eth_rx_capture            (eth_rx_capture_sync),
+        .eth_tx_capture            (eth_tx_capture_sync),
         .eth_rx_cap_seconds        (eth_rx_cap_seconds),
         .eth_rx_cap_nanoseconds    (eth_rx_cap_nanoseconds),
         .eth_rx_cap_sub_nanoseconds(eth_rx_cap_sub_nanoseconds),

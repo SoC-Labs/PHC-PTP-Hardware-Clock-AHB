@@ -100,7 +100,14 @@ module phc #(
     // --------------------------------------------------------------------------
     output wire             [47:0]  seconds_o,
     output wire             [29:0]  nanoseconds_o,
-    output wire   [SYS_DATA_W-1:0]  sub_nanoseconds_o
+    output wire   [SYS_DATA_W-1:0]  sub_nanoseconds_o,
+
+    // --------------------------------------------------------------------------
+    // Servo configuration outputs (SERVO_CTRL/SYNC_INTERVAL registers ->
+    // external hardware servo, e.g. HA1588 in the ethernet subsystem).
+    // --------------------------------------------------------------------------
+    output wire                     ha1588_servo_en_o,
+    output wire             [29:0]  sync_interval_o
 );
 
     // --------------------------------------------------------------------------
@@ -153,6 +160,11 @@ module phc #(
     assign seconds_o         = seconds;
     assign nanoseconds_o     = nanoseconds;
     assign sub_nanoseconds_o = sub_nanoseconds;
+
+    // Servo-config passthrough — SERVO_CTRL.HA1588_SERVO_EN and SYNC_INTERVAL
+    // (driven by u_apb_regs below) reach the external HA1588 servo.
+    assign ha1588_servo_en_o = ha1588_servo_en;
+    assign sync_interval_o   = sync_interval;
 
     // Hardware capture outputs — both sources see the same captured time
     assign hw_cap_seconds_0_o         = hw_cap_seconds;

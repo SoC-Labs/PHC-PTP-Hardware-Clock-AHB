@@ -102,7 +102,13 @@ module PHC_AHB #(
     // --------------------------------------------------------------------------
     output wire             [47:0]  seconds_o,
     output wire             [29:0]  nanoseconds_o,
-    output wire   [SYS_DATA_W-1:0]  sub_nanoseconds_o
+    output wire   [SYS_DATA_W-1:0]  sub_nanoseconds_o,
+
+    // --------------------------------------------------------------------------
+    // Servo configuration outputs (SERVO_CTRL/SYNC_INTERVAL -> external servo)
+    // --------------------------------------------------------------------------
+    output wire                     ha1588_servo_en_o,
+    output wire             [29:0]  sync_interval_o
 );
 
     // --------------------------------------------------------------------------
@@ -219,7 +225,11 @@ module PHC_AHB #(
         // Live time outputs
         .seconds_o           (seconds_o),
         .nanoseconds_o       (nanoseconds_o),
-        .sub_nanoseconds_o   (sub_nanoseconds_o)
+        .sub_nanoseconds_o   (sub_nanoseconds_o),
+
+        // Servo configuration outputs
+        .ha1588_servo_en_o   (ha1588_servo_en_o),
+        .sync_interval_o     (sync_interval_o)
     );
 
 endmodule

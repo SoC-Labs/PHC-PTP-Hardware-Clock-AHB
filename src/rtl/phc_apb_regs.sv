@@ -322,10 +322,37 @@ module phc_apb_regs #(
         end
     end
 
+    // ── Alarm IRQ pending (Bug R1 fix) ──────────────────────────────────────
+    // alarm_hit is a held LEVEL (~1 second wide). Driving the NVIC line straight
+    // off it (alarm_irq = alarm_hit & en) means an ISR cannot clear the IRQ
+    // without disarming (ARM=0): clearing NVIC-pending immediately re-pends from
+    // the level, tail-chaining the ISR for ~1 s (a software live-lock). Latch
+    // the alarm_hit RISING EDGE into a pending bit and let the ISR W1C-ack it by
+    // writing STATUS[2] (the alarm_hit status bit). The NVIC line then deasserts
+    // on ack; the next armed match re-arms on its own new edge. AUTO_DISARM is
+    // unaffected (it drops alarm_arm_r, which also clears the pending bit here).
+    logic alarm_hit_q;
+    logic alarm_irq_pending_r;
+    always_ff @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            alarm_hit_q         <= 1'b0;
+            alarm_irq_pending_r <= 1'b0;
+        end else begin
+            alarm_hit_q <= alarm_hit;
+            if (alarm_hit & ~alarm_hit_q)
+                alarm_irq_pending_r <= 1'b1;                  // latch the rising edge
+            else if (apb_write && (apb_region == 3'b000) &&
+                     paddr[4:2] == 3'h1 && pwdata[2])
+                alarm_irq_pending_r <= 1'b0;                  // W1C ack via STATUS[2]
+            if (!alarm_arm_r)
+                alarm_irq_pending_r <= 1'b0;                  // disarm clears pending
+        end
+    end
+
     // ── IRQ outputs ─────────────────────────────────────────────────────────
 
     assign pps_irq   = pps_sticky & int_en_pps;
-    assign alarm_irq = alarm_hit  & int_en_alarm;
+    assign alarm_irq = alarm_irq_pending_r & int_en_alarm;
 
     // ── APB Read Mux ────────────────────────────────────────────────────────
 

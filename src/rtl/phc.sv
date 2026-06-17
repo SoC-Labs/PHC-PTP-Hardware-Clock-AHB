@@ -163,6 +163,10 @@ module phc #(
 
     // Servo-config passthrough — SERVO_CTRL.HA1588_SERVO_EN and SYNC_INTERVAL
     // (driven by u_apb_regs below) reach the external HA1588 servo.
+    // Declared ahead of first use: a prior file in the sim flist leaves
+    // `default_nettype none active, which forbids implicit-net creation.
+    logic                   ha1588_servo_en;
+    logic            [29:0] sync_interval;
     assign ha1588_servo_en_o = ha1588_servo_en;
     assign sync_interval_o   = sync_interval;
 
@@ -180,10 +184,9 @@ module phc #(
 
     // Configuration from APB registers
     logic                   servo_src_sel;
-    // ha1588_servo_en and sync_interval are passed through to external servo
-    // via the register interface — not used internally by phc.sv.
-    logic                   ha1588_servo_en;
-    logic            [29:0] sync_interval;
+    // ha1588_servo_en and sync_interval (passed through to the external servo
+    // via the register interface, not used internally) are declared earlier,
+    // ahead of their passthrough assigns.
 
     // Muxed signals to clock core
     logic                   muxed_hw_capture;

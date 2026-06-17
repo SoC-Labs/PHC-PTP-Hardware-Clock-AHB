@@ -75,7 +75,14 @@ module phc_clock_core #(
     output logic [SYS_DATA_W-1:0]   eth_tx_cap_sub_nanoseconds,
 
     // Pulse-per-second output (one cycle pulse on second rollover)
-    output logic                    pps
+    output logic                    pps,
+
+    // Run-state output (bug R5): asserts when the timestamp counter is actually
+    // advancing — i.e. the `enable`-gated counter branch is the one executing,
+    // not merely that the enable *request* is set. Lets firmware distinguish a
+    // truly-running clock from a gated/stalled core (a set_time/hw_set_time
+    // phase-step cycle holds the counter and reports running=0 for that cycle).
+    output logic                    running
 );
 
     // -------------------------------------------------------------------------
@@ -139,21 +146,25 @@ module phc_clock_core #(
             nanoseconds     <= 30'b0;
             sub_nanoseconds <= {SYS_DATA_W{1'b0}};
             pps             <= 1'b0;
+            running         <= 1'b0;
         end else if (set_time) begin
             // APB-driven phase step
             seconds         <= set_seconds;
             nanoseconds     <= set_nanoseconds;
             sub_nanoseconds <= {SYS_DATA_W{1'b0}};
             pps             <= 1'b0;
+            running         <= 1'b0;     // counter held during phase step
         end else if (hw_set_time) begin
             // Hardware servo phase step
             seconds         <= hw_set_seconds;
             nanoseconds     <= hw_set_nanoseconds;
             sub_nanoseconds <= {SYS_DATA_W{1'b0}};
             pps             <= 1'b0;
+            running         <= 1'b0;     // counter held during phase step
         end else if (enable) begin
             // Sub-nanosecond accumulator
             sub_nanoseconds <= sub_ns_sum[SYS_DATA_W-1:0];
+            running         <= 1'b1;     // counter is actually advancing
 
             if (second_rollover) begin
                 // Subtract 1e9 and increment seconds
@@ -165,7 +176,8 @@ module phc_clock_core #(
                 pps         <= 1'b0;
             end
         end else begin
-            pps <= 1'b0;
+            pps     <= 1'b0;
+            running <= 1'b0;             // disabled / gated → not running
         end
     end
 

@@ -440,6 +440,43 @@ async def test_top_15_hw_capture_sub_ns_frac(dut):
 
 
 @cocotb.test()
+async def test_top_17_status_running_tracks_core(dut):
+    """TOP-17 (bug R5): STATUS[0] reflects the clock core's true run-state,
+    not the latched CTRL.enable request.
+
+    End-to-end through core+regs: before EN the counter is not advancing so
+    STATUS[0]=0; after EN the counter advances and STATUS[0]=1. (The old bug
+    sourced STATUS[0] from ctrl_enable_r, so a gated core would falsely report
+    running and an enable request would self-fulfill.)
+    """
+    await setup(dut)
+    await do_reset(dut)
+
+    # Out of reset: EN=0, counter not advancing → STATUS[0] must be 0.
+    val = await apb_read(dut, OFF_STATUS)
+    assert (val & 1) == 0, "STATUS[0] (running) should be 0 before enable"
+
+    # Enable and let the counter advance → STATUS[0] must be 1.
+    await enable_clock(dut)
+    await ClockCycles(dut.clk, 10)
+    val = await apb_read(dut, OFF_STATUS)
+    assert (val & 1) == 1, "STATUS[0] (running) should be 1 once the core advances"
+
+    # Sanity: the counter really is advancing (running is not a stuck constant).
+    _, ns1 = await capture_time(dut)
+    await ClockCycles(dut.clk, 20)
+    _, ns2 = await capture_time(dut)
+    assert ns2 > ns1, "core should be advancing while STATUS.running=1"
+
+    # Disable: counter stops advancing → STATUS[0] returns to 0 (R5: it tracks
+    # the real run-state, it no longer mirrors a still-latched enable request).
+    await apb_write(dut, OFF_CTRL, 0x0)
+    await ClockCycles(dut.clk, 4)
+    val = await apb_read(dut, OFF_STATUS)
+    assert (val & 1) == 0, "STATUS[0] (running) should be 0 after disable"
+
+
+@cocotb.test()
 async def test_top_16_hw_capture_holds_until_next_pulse(dut):
     """TOP-16: HW capture registers hold until next hw_capture pulse."""
     await setup(dut)

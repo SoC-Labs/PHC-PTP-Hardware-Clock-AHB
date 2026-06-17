@@ -82,6 +82,7 @@ async def setup(dut):
     dut.eth_tx_cap_nanoseconds.value = 0
     dut.eth_tx_cap_sub_nanoseconds.value = 0
     dut.pps.value               = 0
+    dut.running.value           = 0
     dut.servo_locked.value      = 0
     dut.servo_phase_step_active.value = 0
 
@@ -169,14 +170,38 @@ async def test_apb_03_ctrl_capture_self_clr(dut):
 
 @cocotb.test()
 async def test_apb_04_status_reflects_inputs(dut):
-    """APB-04: STATUS register reflects running, pps_sticky, alarm_hit."""
+    """APB-04 (bug R5): STATUS[0] reflects the clock core's true run-state
+    input, NOT the latched CTRL.enable request.
+
+    Before the R5 fix STATUS[0] read back ctrl_enable_r, so firmware polling
+    "did the clock start?" always saw its own enable request (self-fulfilling),
+    and a gated/stalled core still reported running. STATUS[0] must now track
+    the `running` sideband from the clock core.
+    """
     await setup(dut)
     await do_reset(dut)
 
-    # Enable the clock → STATUS[0] should reflect ctrl_enable
+    # Enable request set, but core gated (running=0) → STATUS[0] must read 0.
+    # (Under the old bug this would read 1, just mirroring the enable request.)
     await apb_write(dut, OFF_CTRL, 0x1)
+    dut.running.value = 0
+    await ClockCycles(dut.clk, 2)
     val = await apb_read(dut, OFF_STATUS)
-    assert (val & 1) == 1, "STATUS[0] should reflect EN"
+    assert (val & 1) == 0, \
+        "STATUS[0] must report 0 when core not running, even with EN=1 (R5)"
+
+    # Core now actually advancing → STATUS[0] reads 1.
+    dut.running.value = 1
+    await ClockCycles(dut.clk, 2)
+    val = await apb_read(dut, OFF_STATUS)
+    assert (val & 1) == 1, "STATUS[0] should be 1 when core is running (R5)"
+
+    # Core gated again with EN still latched → STATUS[0] drops to 0 (not self-held).
+    dut.running.value = 0
+    await ClockCycles(dut.clk, 2)
+    val = await apb_read(dut, OFF_STATUS)
+    assert (val & 1) == 0, \
+        "STATUS[0] must follow run-state low even with EN still set (R5)"
 
 
 @cocotb.test()

@@ -54,6 +54,10 @@ module phc_apb_regs #(
     input  logic             [29:0] nanoseconds,
     input  logic [SYS_DATA_W-1:0]   sub_nanoseconds,
 
+    // Run-state input (from clock core, bug R5): true run state of the counter,
+    // not the latched CTRL.enable request. Sourced into STATUS[0].
+    input  logic                    running,
+
     // Captured time inputs (from clock core)
     input  logic             [47:0] cap_seconds,
     input  logic             [29:0] cap_nanoseconds,
@@ -362,7 +366,7 @@ module phc_apb_regs #(
             3'b000: begin // Region 0: Configuration
                 case (paddr[4:2])
                     3'h0:    prdata = {{(SYS_DATA_W-3){1'b0}}, 1'b0, 1'b0, ctrl_enable_r};
-                    3'h1:    prdata = {{(SYS_DATA_W-3){1'b0}}, alarm_hit, pps_sticky, ctrl_enable_r};
+                    3'h1:    prdata = {{(SYS_DATA_W-3){1'b0}}, alarm_hit, pps_sticky, running}; // STATUS[0]=running (R5: true core run-state, not CTRL.enable request)
                     3'h2:    prdata = {{(SYS_DATA_W-8){1'b0}}, ns_incr_r};
                     3'h3:    prdata = ns_incr_frac_r;
                     3'h4:    prdata = set_seconds_lo_r;

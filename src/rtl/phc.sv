@@ -128,6 +128,10 @@ module phc #(
     logic            [29:0] nanoseconds;
     logic [SYS_DATA_W-1:0]  sub_nanoseconds;
 
+    // Run-state (clock core → APB regs, bug R5): true counter run state,
+    // feeds STATUS[0] instead of the latched CTRL.enable request.
+    logic                   running;
+
     // Captured time (clock core → APB regs)
     logic            [47:0] cap_seconds;
     logic            [29:0] cap_nanoseconds;
@@ -309,7 +313,10 @@ module phc #(
         .eth_tx_cap_sub_nanoseconds(eth_tx_cap_sub_nanoseconds),
 
         // PPS
-        .pps                (pps)
+        .pps                (pps),
+
+        // Run-state (bug R5)
+        .running            (running)
     );
 
     // --------------------------------------------------------------------------
@@ -350,6 +357,9 @@ module phc #(
         .seconds            (seconds),
         .nanoseconds        (nanoseconds),
         .sub_nanoseconds    (sub_nanoseconds),
+
+        // Run-state ← clock core (bug R5)
+        .running            (running),
 
         // Captured time ← clock core
         .cap_seconds        (cap_seconds),

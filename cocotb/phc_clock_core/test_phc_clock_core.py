@@ -773,3 +773,142 @@ async def test_clk_27_apb_write_reclaims_frac(dut):
     sub_apb = int(dut.sub_nanoseconds.value)
     assert sub_apb == 0, \
         f"APB should reclaim frac ownership: sub_ns={sub_apb:#x} (expected 0)"
+
+
+# ── Signed frac trim (negative trim must DECREASE the rate) ───────────────────
+
+def _u32(val):
+    """Coerce a Python int (possibly negative) into an unsigned 32-bit word."""
+    return val & 0xFFFF_FFFF
+
+
+async def _total_subns_time(dut):
+    """Full within-second time at sub-ns resolution: ns * 2^32 + sub_ns.
+
+    Lets a negative frac trim be measured even when it only nudges the
+    sub-nanosecond accumulator (rate change < 1 ns/cycle).
+    """
+    return (int(dut.nanoseconds.value) << 32) + int(dut.sub_nanoseconds.value)
+
+
+@cocotb.test()
+async def test_clk_28_negative_trim_decreases_rate(dut):
+    """CLK-28: A NEGATIVE fractional trim must SLOW the clock, not blow it up.
+
+    Bug (signed frac): ns_incr_frac_active was zero-extended into the sub-ns
+    accumulator, so a small negative trim (e.g. 0xC000_0000 = -2^30) was read
+    as +3.22e9 — it overflowed the accumulator almost every cycle and carried
+    +1 ns/cycle, running the clock ~2^32 too FAST (the "+2^32 blow-up" that
+    blocked a negative-trim lock). With signed accumulation + borrow, a
+    negative trim now underflows and DECREASES the rate.
+
+    Method: measure the sub-ns-resolution advance over N cycles at the nominal
+    rate (ns_incr=4, frac=0), then with a negative frac trim of -2^30
+    (-0.25 ns/cycle). The trimmed advance must be strictly LESS than nominal
+    and MUST NOT exceed nominal (which is exactly what the bug produced).
+    """
+    await setup(dut)
+    await do_reset(dut)
+
+    N = 40
+    ns_incr = 4
+    dut.ns_incr.value = ns_incr
+
+    # --- Nominal rate baseline (frac = 0) ---
+    dut.set_seconds.value = 0
+    dut.set_nanoseconds.value = 0
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    dut.ns_incr_frac.value = 0
+    dut.enable.value = 1
+    await RisingEdge(dut.clk)  # allow set_time to land (running=0 that cycle)
+    t0 = await _total_subns_time(dut)
+    await ClockCycles(dut.clk, N)
+    t1 = await _total_subns_time(dut)
+    nominal_adv = t1 - t0
+    dut._log.info(f"nominal advance over {N} cyc = {nominal_adv} sub-ns "
+                  f"(~{nominal_adv / 2**32:.3f} ns)")
+    assert nominal_adv > 0
+
+    # --- Negative trim: -2^30 sub-ns/cycle (= -0.25 ns/cycle) ---
+    neg_trim = -(1 << 30)                      # -0.25 ns/cycle
+    dut.set_seconds.value = 0
+    dut.set_nanoseconds.value = 0
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    dut.ns_incr_frac.value = _u32(neg_trim)    # APB frac, sign convention
+    await RisingEdge(dut.clk)
+    t0n = await _total_subns_time(dut)
+    await ClockCycles(dut.clk, N)
+    t1n = await _total_subns_time(dut)
+    trim_adv = t1n - t0n
+    dut._log.info(f"neg-trim advance over {N} cyc = {trim_adv} sub-ns "
+                  f"(~{trim_adv / 2**32:.3f} ns)")
+
+    # The negative trim must SLOW the clock: strictly less than nominal.
+    # Under the bug the negative frac was read as a huge positive addend and
+    # trim_adv was MUCH LARGER than nominal (the +2^32/cycle blow-up).
+    assert trim_adv < nominal_adv, (
+        f"negative trim did NOT slow the clock: trim_adv={trim_adv} "
+        f">= nominal_adv={nominal_adv} — signed frac mishandled (+2^32 blow-up)")
+
+    # Quantitative: expected per-cycle = ns_incr + neg_trim/2^32 = 3.75 ns.
+    expected_adv = int(round((ns_incr + neg_trim / 2**32) * N * 2**32))
+    tol = 4 << 32   # a few ns of pipeline slack
+    assert abs(trim_adv - expected_adv) <= tol, (
+        f"neg-trim advance {trim_adv} not near expected {expected_adv} "
+        f"(3.75 ns/cyc); got ~{trim_adv / 2**32 / N:.4f} ns/cyc")
+
+
+@cocotb.test()
+async def test_clk_29_hw_servo_negative_trim(dut):
+    """CLK-29: A negative trim on the HARDWARE servo path also slows the clock.
+
+    Same bug, exercised through hw_adj_valid / hw_adj_ns_incr_frac (the servo
+    drives a signed value that goes negative when it needs to slow the PHC).
+    """
+    await setup(dut)
+    await do_reset(dut)
+
+    N = 40
+    ns_incr = 4
+    dut.ns_incr.value = ns_incr
+    dut.ns_incr_frac.value = 0
+
+    # Nominal baseline
+    dut.set_seconds.value = 0
+    dut.set_nanoseconds.value = 0
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    dut.enable.value = 1
+    await RisingEdge(dut.clk)
+    t0 = await _total_subns_time(dut)
+    await ClockCycles(dut.clk, N)
+    nominal_adv = (await _total_subns_time(dut)) - t0
+
+    # Hardware servo applies a negative frequency trim
+    neg_trim = -(1 << 29)   # -0.125 ns/cycle
+    dut.set_seconds.value = 0
+    dut.set_nanoseconds.value = 0
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 1
+    await RisingEdge(dut.clk)
+    dut.set_time.value = 0
+    dut.hw_adj_valid.value = 1
+    dut.hw_adj_ns_incr_frac.value = _u32(neg_trim)
+    await RisingEdge(dut.clk)
+    dut.hw_adj_valid.value = 0
+    t0n = await _total_subns_time(dut)
+    await ClockCycles(dut.clk, N)
+    trim_adv = (await _total_subns_time(dut)) - t0n
+
+    dut._log.info(f"hw servo: nominal={nominal_adv}, neg-trim={trim_adv} sub-ns")
+    assert trim_adv < nominal_adv, (
+        f"hw-servo negative trim did NOT slow the clock: {trim_adv} >= "
+        f"{nominal_adv} — signed frac mishandled on the servo path")

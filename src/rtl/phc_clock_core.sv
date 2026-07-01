@@ -127,17 +127,40 @@ module phc_clock_core #(
     // -------------------------------------------------------------------------
     // Timestamp counter
     // -------------------------------------------------------------------------
-    // sub_ns accumulator with carry into nanoseconds
-    logic [SYS_DATA_W:0] sub_ns_sum;    // 33 bits to capture carry
+    // sub_ns accumulator with carry / borrow into nanoseconds.
+    //
+    // Bug fix (signed frac trim): ns_incr_frac_active is a SIGNED Q32 delta
+    // around the nominal integer rate ns_incr. The hardware servo drives a
+    // negative frac to SLOW the clock (hw_adj_ns_incr_frac = accum - correction,
+    // which goes negative when correction > 0). Previously this addend was
+    // zero-extended into the sub-ns sum, so a small negative trim (e.g.
+    // 0xFFFF_FF00 = -256) was mis-read as +4.29e9 — it overflowed bit 32 almost
+    // every cycle, carrying +1 ns/cycle and running the clock ~2^32 too FAST
+    // instead of slightly slow (the "+2^32 blow-up" that blocked negative-trim
+    // lock). Fix: sign-extend the frac and accumulate with signed borrow. The
+    // sub-ns accumulator stays in [0, 2^32); a negative trim now UNDERFLOWS,
+    // borrowing 1 ns (sub_ns_borrow) and DECREASING the rate.
+    logic signed [SYS_DATA_W+1:0] sub_ns_sum;    // 34-bit signed: captures carry and borrow
     logic [30:0]          ns_sum;        // 31 bits to detect >= 1e9
-    logic                 sub_ns_carry;
+    logic                 sub_ns_carry;  // sum >= 2^32  -> +1 ns
+    logic                 sub_ns_borrow; // sum <  0     -> -1 ns
     logic                 second_rollover;
 
-    assign sub_ns_sum    = {1'b0, sub_nanoseconds} + {1'b0, ns_incr_frac_active};
-    assign sub_ns_carry  = sub_ns_sum[SYS_DATA_W];
+    // {sub_nanoseconds} in [0, 2^32); frac sign-extended into [-2^31, 2^31).
+    // => sum in (-2^31, 2^32 + 2^31): at most one carry and at most one borrow.
+    // Bit [SYS_DATA_W+1] is the sign bit (borrow); bit [SYS_DATA_W] set on a
+    // non-negative sum means the value reached 2^32 (carry).
+    assign sub_ns_sum    = $signed({2'b0, sub_nanoseconds})
+                         + $signed({{2{ns_incr_frac_active[SYS_DATA_W-1]}}, ns_incr_frac_active});
+    assign sub_ns_borrow = sub_ns_sum[SYS_DATA_W+1];                      // sum <  0  -> -1 ns
+    assign sub_ns_carry  = ~sub_ns_sum[SYS_DATA_W+1] & sub_ns_sum[SYS_DATA_W]; // sum >= 2^32 -> +1 ns
 
     // Full nanosecond addition: current + integer increment + fractional carry
-    assign ns_sum        = {1'b0, nanoseconds} + {23'b0, ns_incr} + {30'b0, sub_ns_carry};
+    //                           - fractional borrow.
+    // ns_incr is the nominal integer rate (>= 1), so (ns_incr + carry - borrow)
+    // is always >= 0 and ns_sum never underflows below the current nanoseconds.
+    assign ns_sum        = {1'b0, nanoseconds} + {23'b0, ns_incr}
+                         + {30'b0, sub_ns_carry} - {30'b0, sub_ns_borrow};
     assign second_rollover = (ns_sum > {1'b0, NS_PER_SECOND});
 
     always_ff @(posedge clk or negedge resetn) begin
